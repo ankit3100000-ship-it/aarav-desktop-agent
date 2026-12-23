@@ -101,6 +101,15 @@ was right 48 times out of 48. It still sometimes mentions a note that is not nee
 - So the rules look for words with a meaning, in any order, and `tools/sounds.py` compares words by
   their consonants. How well it works with a real voice, only the owner can judge.
 
+- `tools/installed.py` reads the Start menu once at the start (about 1.5 s, in the background) and
+  picks the app that is meant. A search of all file names on C: takes about 0.2 s, so there is no index.
+- Whisper knows the example names well (51 of 54 with a synthetic voice). Other names said in Hindi
+  are heard less well; add what the bubble shows under `nicknames` in the settings.
+
+## Poetry and flirting (`mind/charm.py`)
+Couplets by poets who died long ago are stored in code, because `gemma3:4b` writes poor verse. The
+rules for starting and stopping are code too. The model only gets a note about the tone.
+
 ## Planned modules
 
 | Module | Phase | Technology to evaluate |

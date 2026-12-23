@@ -52,6 +52,8 @@ class Settings:
     voice: VoiceSettings
     apps: dict[str, App]
     folders: dict[str, Path]
+    nicknames: dict[str, list[str]]
+    never_open: list[str]
 
 
 def load_settings(path: Path = DEFAULT_PATH) -> Settings:
@@ -68,6 +70,8 @@ def load_settings(path: Path = DEFAULT_PATH) -> Settings:
                 for name, app in data["tools"]["apps"].items()
             },
             folders={name: folder_path(str(p)) for name, p in data["tools"]["folders"].items()},
+            nicknames={n: [str(x) for x in v] for n, v in data["tools"]["nicknames"].items()},
+            never_open=[str(x) for x in data["tools"]["never_open"]],
         )
     except (OSError, yaml.YAMLError, KeyError, TypeError, ValueError, AttributeError) as exc:
         raise ConfigError(f"Could not read settings from {path}: {exc}") from exc

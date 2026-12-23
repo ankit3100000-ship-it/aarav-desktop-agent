@@ -37,7 +37,7 @@ def main() -> int:
 
             return VoiceManager(settings.voice, settings.data_dir / "models")
 
-        assistant = Assistant(client, conversation, memory, DesktopTools(settings.apps, settings.folders))
+        assistant = Assistant(client, conversation, memory, DesktopTools.from_settings(settings))
         ChatSession(assistant, settings.data_dir, load_voice).run()
         return 0
     except (ConfigError, BrainError) as exc:

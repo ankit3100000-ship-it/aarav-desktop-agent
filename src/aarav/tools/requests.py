@@ -57,7 +57,7 @@ def _table(rows: Mapping) -> dict:
 
 _OPEN = re.compile(
     r"^(?:khol(?:o|na|iye|iyega|ke|kar|do|dena|de|enge)?|open|launch|start|chalu|chalao"
-    r"|ख[ोुू]ल(?:[ोू]|ना|नी|ने|िए|िये|के|कर|्?दो|्?डो)?|कुल्?दो|ओपन|ओपेन|चालू|स्टार्ट|चलाओ)$"
+    r"|ख[ोुू]ल(?:[ोू]|ना|नी|ने|िए|िये|के|कर|्?दो|्?डो)?|[कप][ुोू]ल(?:ो|्?दो)|ओपन|ओपेन|चालू|स्टार्ट|चलाओ)$"
 )
 _FIND = re.compile(
     r"^(?:dh(?:oo|u|o)n?dh?(?:o|na|iye|ke|kar)?|khoj(?:o|na|iye|ke|kar)?|search|find|talash|locate"
@@ -103,8 +103,10 @@ _PLACE = _table({
     "Music": "music म्यूजिक",
     "Videos": "videos",
     "OneDrive": "onedrive",
+    "Laptop": "laptop computer pc लैपटॉप कंप्यूटर कम्प्यूटर",
 })  # fmt: skip
 _PLACE_SOUNDS = {sound(word): place for word, place in _PLACE.items() if len(sound(word)) >= 4}
+_OFTEN_MISHEARD = {"Chrome", "WhatsApp"}
 _FOLDER = set("folder फोल्डर".split())
 _SMALL = set(
     "please plz hey hello aarav arav zara jara bhai yaar kripya are arre arey acha accha achha suno "
@@ -113,6 +115,8 @@ _SMALL = set(
     "sabhi kya hai hain ho hoon mein main mai se aur and andar jo tum aap can could will would you "
     "do dena de dijiye dijiyega kar karo karna kariye karke kr sakte sakta sakti doge hoga up app "
     "browser number no now is are i need want document hun hu let us "
+    "poore pure puri poori is whole पूरे पूरी पूरा इस "
+    "chahta chahti chahte चाहता चाहती चाहते "
     "आरव जरा भाई यार कृपया प्लीज अरे अच्छा सुनो अब अभी तो भी ही ना जल्दी मुझे मेरे मेरी मेरा लिए अपनी "
     "अपना अपने की का के को कोई कुछ वाली भाली वाला वाले नाम में मे से सब सभी क्या है हैं हो हूं और अंदर जो तुम "
     "आप दो देना दे दीजिए दीजिये डो कर करो करना करिए करके सकते सकता सकती दोगे मैं एप ऐप ब्राउजर नंबर "
@@ -174,6 +178,28 @@ def understand(text: str, apps: Mapping[str, Sequence[str]]) -> Request | None:
     return None
 
 
+def app_phrases(text: str, keep_small: bool = False) -> list[str]:
+    """What is to be opened, for a look in the Start menu: "calculator aur paint kholo"."""
+    words = tidy(text).split()
+    if words and words[-1] in {"na", "ना", "न"}:
+        words.pop()
+    if len(words) > 9 or _NOT_A_REQUEST.intersection(words) or _forbids(words):
+        return []
+    if not any(_OPEN.match(w) for w in words) or any(_FIND.match(w) for w in words):
+        return []
+    parts = re.split(r" (?:aur|and|और) ", " ".join(words))
+    phrases = [
+        " ".join(w for w in part.split() if (keep_small or w not in _SMALL) and not _OPEN.match(w))
+        for part in parts
+    ]
+    return [p for p in phrases if p]
+
+
+def means_files(phrase: str) -> bool:
+    """"photo" and "downloads" are files and folders, unless an app has exactly that name."""
+    return any(w in group for w in phrase.split() for group in (_KIND, _PLACE, _FILE_NAMES, _FILE))
+
+
 def _forbids(words: list[str]) -> bool:
     """"na kholo" and "Chrome na kholo", but not "kholo na zara"."""
     return any(w in {"na", "ना"} and _OPEN.match(after) for w, after in zip(words, words[1:], strict=False))
@@ -208,7 +234,7 @@ def _app(spoken: str, apps: Mapping[str, Sequence[str]]) -> str | None:
             called = tidy(called).replace(" ", "")
             if joined == called or (len(called) >= 5 and alike(joined, called) >= 0.8):
                 return name
-            if "\u0900" <= joined[0] <= "\u097f" and sound(joined) == sound(called):
+            if "\u0900" <= joined[0] <= "\u097f" and len(sound(called)) >= 3 and sound(joined) == sound(called):
                 return name
     return None
 
@@ -228,7 +254,7 @@ def _sounds_like_opening(words: list[str], apps: Mapping[str, Sequence[str]]) ->
     if len(words) > 5:
         return None
     heard = sound(" ".join(words))
-    for name in apps:
+    for name in _OFTEN_MISHEARD.intersection(apps):
         app = sound(name)
         for said in (app + "kl", app + "klt", "pm" + app, app + "pmkr"):
             if len(heard) >= 5 and heard[0] == said[0] and alike(heard, said) >= 0.88:

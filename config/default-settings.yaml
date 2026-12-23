@@ -15,17 +15,40 @@ conversation:
 memory:
   data_dir: "~/.aarav"    # memory.db lives here, outside the project folder
   max_prompt_chars: 800   # at most this much saved memory is shown to the model per message
-tools:                    # AARAV can open and search only what is listed here
-  apps:
+tools:
+  apps:                   # always known; the other apps come from the Windows Start menu
     Chrome:
       open: "chrome.exe"
       also_called: ["google chrome", "crome", "krom", "क्रोम", "क्रुम", "क्रूम", "गूगल क्रोम", "क्रोम ब्राउजर"]
     WhatsApp:
       open: 'shell:AppsFolder\5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App'
       also_called: ["whats app", "whatsup", "watsapp", "व्हाट्सएप", "व्हाट्सऐप", "व्हाट्सअप", "वाट्सएप", "वाट्सऐप", "वाट्सअप", "वॉट्सऐप", "वॉट्सएप", "वॉट्सअप", "व्हॉट्सऐप", "व्हाट्सैप"]
+    YouTube: {open: "https://www.youtube.com", also_called: ["you tube", "यूट्यूब", "यूट्युब", "युट्यूब"]}
+    Gmail: {open: "https://mail.google.com", also_called: ["जीमेल"]}
+    Google: {open: "https://www.google.com", also_called: ["गूगल"]}
+    Instagram: {open: "https://www.instagram.com", also_called: ["insta", "इंस्टाग्राम", "इंस्टा"]}
+    Facebook: {open: "https://www.facebook.com", also_called: ["फेसबुक"]}
+  nicknames:              # other names for Start menu apps
+    Visual Studio Code: ["vs code", "code", "वीएस कोड"]
+    Excel: ["एक्सेल", "एक्सिल", "अच्सिल"]
+    Word: ["ms word", "वर्ड", "वर्ल्ड"]
+    Paint: ["पेंट", "पेट"]
+    Task Manager: ["टास्क मैनेजर", "तास्क मैनेजर"]
+    Microsoft Edge: ["एज"]
+    File Explorer: ["explorer", "my computer", "फाइल एक्सप्लोरर"]
+    Microsoft To Do: ["todo"]
+    PowerPoint: ["ppt", "पावरपॉइंट"]
+  never_open:             # Start menu names with these words stay closed
+    ["uninstall", "reset", "registry editor", "recovery", "restart", "memory diagnostic",
+     "system configuration", "defragment", "disk cleanup", "updater", "error reporter"]
   folders:                # "windows:" asks Windows where the folder is; a normal path also works
     Downloads: "windows:Downloads"
     Documents: "windows:Documents"
+    Desktop: "windows:Desktop"
+    Pictures: "windows:Pictures"
+    Music: "windows:Music"
+    Videos: "windows:Videos"
+    Laptop: 'C:\'          # the whole drive, without Windows' and programs' own folders
 voice:
   voice_file: "hi/hi_IN/pratham/medium/hi_IN-pratham-medium.onnx"
   speed: 1.0              # 1.2 = faster speech, 0.8 = slower

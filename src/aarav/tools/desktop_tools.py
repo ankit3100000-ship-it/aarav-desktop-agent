@@ -1,6 +1,6 @@
-"""The only things AARAV can do on the laptop: open listed apps, find files by name, open them.
+"""The only things AARAV can do on the laptop: open apps, find files by name, open them.
 
-Everything not on the owner's list in the settings file is refused. File contents are never read.
+The owner's settings file says where and what never. File contents are never read.
 """
 
 import ctypes
@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from aarav.tools.installed import InstalledApps
 from aarav.tools.requests import (
     FindFiles,
     OpenApps,
@@ -21,6 +22,8 @@ from aarav.tools.requests import (
     OpenFound,
     Request,
     WhatCanYouDo,
+    app_phrases,
+    means_files,
     understand,
 )
 from aarav.tools.sounds import alike, latin, sound, tidy
@@ -31,18 +34,31 @@ MOST_FILES = 50_000  # looked at in one search
 
 KINDS = {
     "pdf": {".pdf"},
-    "photo": {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic"},
-    "video": {".mp4", ".mkv", ".mov", ".avi", ".webm"},
-    "word": {".doc", ".docx"},
-    "excel": {".xls", ".xlsx", ".csv"},
-    "music": {".mp3", ".wav", ".m4a"},
+    "photo": {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic", ".tif", ".tiff", ".svg"},
+    "video": {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v", ".3gp"},
+    "word": {".doc", ".docx", ".rtf", ".odt"},
+    "excel": {".xls", ".xlsx", ".csv", ".ods"},
+    "music": {".mp3", ".wav", ".m4a", ".flac", ".aac", ".ogg", ".opus"},
 }
 # Programs, scripts, shortcuts, web pages and macro files are left out on purpose.
-SAFE_TO_OPEN = set().union(*KINDS.values(), {".txt", ".md", ".ppt", ".pptx"})
+SAFE_TO_OPEN = set().union(
+    *KINDS.values(),
+    {".txt", ".md", ".ppt", ".pptx", ".odp", ".epub", ".json", ".log", ".zip", ".rar", ".7z"},
+)
+WHOLE_LAPTOP = "Laptop"  # searched only when the other folders have nothing, or when asked for
+# Windows' own files and the insides of programs.
+_NOT_SEARCHED = set(
+    "windows|program files|program files (x86)|programdata|appdata|perflogs|recovery|msocache"
+    "|system volume information|config.msi|node_modules|site-packages|venv|__pycache__".split("|")
+)
 
 _WINDOWS_FOLDERS = {  # asked from Windows, because OneDrive may have moved them
     "windows:Downloads": "374DE290-123F-4565-9164-39C4925E467B",
     "windows:Documents": "FDD39AD0-238F-46AF-ADB4-6C85480369C7",
+    "windows:Desktop": "B4BFCC3A-DB2C-424C-B029-7FE99A87C641",
+    "windows:Pictures": "33E28130-4E1E-4676-835A-98395C3BC3BB",
+    "windows:Music": "4BD8D571-6D19-48D3-BE97-422220080E43",
+    "windows:Videos": "18989B1D-99B5-455B-841C-AB7C74E4DDFC",
 }
 
 
@@ -67,18 +83,46 @@ class DesktopTools:
         apps: dict[str, App],
         folders: dict[str, Path],
         start: Callable[[str], None] | None = None,
+        installed: InstalledApps | None = None,
     ) -> None:
         self._apps = apps
         self._folders = folders
+        self._installed = installed
         self._start = start or os.startfile
         self._found: list[Path] = []
         self._found_at = 0.0
+
+    @classmethod
+    def from_settings(cls, settings) -> "DesktopTools":
+        installed = InstalledApps(settings.nicknames, settings.never_open)
+        return cls(settings.apps, settings.folders, installed=installed)
 
     def forget(self) -> None:
         self._found = []
 
     def understand(self, text: str) -> Request | None:
-        return understand(text, {name: app.also_called for name, app in self._apps.items()})
+        listed = {name: app.also_called for name, app in self._apps.items()}
+        request = understand(text, listed)
+        complete = isinstance(request, OpenApps) and not request.more_was_asked
+        if self._installed and not complete and not isinstance(request, (OpenFound, WhatCanYouDo)):
+            names = []
+            for phrase in app_phrases(text):
+                one = understand(f"{phrase} open", listed)
+                if isinstance(one, OpenApps) and not one.more_was_asked:
+                    names += one.names
+                else:
+                    names.append(self._installed.named(phrase, exactly=means_files(phrase)))
+            if len(names) == 1 and not names[0]:  # "काल को लिटर": one name heard as many words
+                whole = app_phrases(text, keep_small=True)
+                names = [self._installed.named(whole[0], exactly=means_files(whole[0]))]
+            if names and all(names):
+                return OpenApps(tuple(names))
+        return request
+
+    def _app_target(self, name: str) -> str:
+        if name in self._apps:
+            return self._apps[name].open
+        return (self._installed and self._installed.target(name)) or name
 
     def run(self, request: Request, words: "Words") -> Done | None:
         """None: it was ordinary chat after all."""
@@ -89,13 +133,13 @@ class DesktopTools:
         if isinstance(request, FindFiles):
             return self._find(request, words)
         if isinstance(request, WhatCanYouDo):
-            return words.abilities(", ".join(self._apps), ", ".join(self._folders))
+            return words.abilities()
         return self._open_found(request, words)
 
     # ---------- apps ----------
 
     def _open_apps(self, request: OpenApps, words: "Words") -> Done:
-        failed = [name for name in request.names if not self._started(self._apps[name].open)]
+        failed = [name for name in request.names if not self._started(self._app_target(name))]
         if failed:
             return words.did_not_open(", ".join(failed))
         return words.opened(", ".join(request.names), request.more_was_asked)
@@ -121,25 +165,35 @@ class DesktopTools:
         self._found = []
         if request.folder and request.folder not in self._folders:
             return words.unknown_folder(request.folder, ", ".join(self._folders))
-        folders = [request.folder] if request.folder else list(self._folders)
         if not request.words and not request.kinds:
-            return words.which_file()
+            return None if request.unsure else words.which_file()
+        usual = [name for name in self._folders if name != WHOLE_LAPTOP]
+        places = [[request.folder]] if request.folder else [usual, [WHOLE_LAPTOP]]
+        places = [[p for p in place if p in self._folders] for place in places]
         wanted = set().union(*(KINDS[kind] for kind in request.kinds))
-        files = [
-            file
-            for folder in folders
-            for file in self._files(self._folders[folder])
-            if not wanted or file.suffix.lower() in wanted
-        ]
-        matching = [f for f in files if _has_words(f.stem, request.words)]
-        if not matching:
-            matching = [f for f in files if _sounds_like(f.stem, request.words)]
+        searched = []
+        for folders in places:
+            files = [file for folder in folders for file in self._files(self._folders[folder])]
+            if wanted:
+                files = [file for file in files if file.suffix.lower() in wanted]
+            if request.open:  # a program with that name is not what is meant
+                files = [file for file in files if file.suffix.lower() in SAFE_TO_OPEN]
+            searched.append(files)
+            if matching := [f for f in files if _has_words(f.stem, request.words)]:
+                break
+        else:
+            for files in searched:
+                if matching := [f for f in files if _sounds_like(f.stem, request.words)]:
+                    break
         if not matching and request.unsure:
             return None
         if not matching and request.open and not (request.folder or request.kinds):
-            return words.unknown_app(" ".join(request.words), ", ".join(self._apps))
+            app = self._installed and self._installed.containing(request.words)
+            if app:
+                return self._open_apps(OpenApps((app,)), words)
+            return words.unknown_app(" ".join(request.words))
         if not matching:
-            return words.nothing_found(", ".join(folders))
+            return words.nothing_found(request.folder or WHOLE_LAPTOP)
         self._found = heapq.nlargest(SHOWN, matching, key=_changed)
         self._found_at = time.monotonic()
         if request.open and len(matching) == 1:
@@ -153,8 +207,16 @@ class DesktopTools:
     def _files(self, folder: Path) -> list[Path]:
         files: list[Path] = []
         for place, inside, names in os.walk(folder):  # does not follow links to other places
-            inside[:] = [name for name in inside if not name.startswith((".", "$"))]
-            files += [Path(place, name) for name in names if name.lower() != "desktop.ini"]
+            inside[:] = [
+                name
+                for name in inside
+                if not name.startswith((".", "$")) and name.lower() not in _NOT_SEARCHED
+            ]
+            files += [
+                Path(place, name)
+                for name in names
+                if not name.lower().endswith((".ini", ".sys", ".lnk", ".tmp"))
+            ]
             if len(files) >= MOST_FILES:
                 break
         return files
@@ -245,18 +307,18 @@ class Words:
         sentence = choices[self._column]
         return Done(f"{sentence}\n{text}" if text else sentence, sentence, summary)
 
-    def abilities(self, apps: str, folders: str) -> Done:
+    def abilities(self) -> Done:
         return self._done(
             "(Told the user what AARAV can do.)",
-            f"I can chat with you, remember things you approve, open {apps}, and find and open files "
-            f"in {folders}. I cannot delete or move files, send messages, set alarms or use the "
-            "internet.",
-            f"Main baat kar sakta hoon, aapki ijazat se baatein yaad rakh sakta hoon, {apps} khol "
-            f"sakta hoon, aur {folders} mein file dhoondh kar khol sakta hoon. File delete ya move "
-            "karna, message bhejna, alarm lagana aur internet abhi nahi.",
-            f"मैं बात कर सकता हूँ, आपकी इजाज़त से बातें याद रख सकता हूँ, {apps} खोल सकता हूँ, और "
-            f"{folders} में फ़ाइल ढूंढकर खोल सकता हूँ। फ़ाइल डिलीट या मूव करना, मैसेज भेजना, अलार्म "
-            "लगाना और इंटरनेट अभी नहीं।",
+            "I can chat, tell Urdu poetry, remember things you approve, open the apps on this laptop, "
+            "and find and open your files. I cannot delete or move files, send messages, set alarms "
+            "or search the internet.",
+            "Main baat kar sakta hoon, shayari suna sakta hoon, aapki ijazat se baatein yaad rakh "
+            "sakta hoon, laptop ki apps khol sakta hoon, aur aapki files dhoondh kar khol sakta hoon. "
+            "File delete ya move karna, message bhejna, alarm lagana aur internet par dhoondhna abhi nahi.",
+            "मैं बात कर सकता हूँ, शायरी सुना सकता हूँ, आपकी इजाज़त से बातें याद रख सकता हूँ, लैपटॉप की ऐप "
+            "खोल सकता हूँ, और आपकी फ़ाइलें ढूंढकर खोल सकता हूँ। फ़ाइल डिलीट या मूव करना, मैसेज भेजना, "
+            "अलार्म लगाना और इंटरनेट पर ढूंढना अभी नहीं।",
         )
 
     def opened(self, what: str, more_was_asked: bool = False) -> Done:
@@ -279,12 +341,12 @@ class Words:
             f"{what} नहीं खुल पाया।",
         )
 
-    def unknown_app(self, asked: str, allowed: str) -> Done:
+    def unknown_app(self, asked: str) -> Done:
         return self._done(
-            f"(Found no such file, and only {allowed} may be opened as apps.)",
-            f"I found no file called {asked}. As apps I can open only {allowed}.",
-            f"{asked} naam ki file nahi mili. Apps mein main sirf {allowed} khol sakta hoon.",
-            f"{asked} नाम की फ़ाइल नहीं मिली। ऐप में मैं सिर्फ {allowed} खोल सकता हूँ।",
+            "(Found no such app or file.)",
+            f"I found no app or file called {asked}.",
+            f"{asked} naam ki koi app ya file nahi mili.",
+            f"{asked} नाम की कोई ऐप या फ़ाइल नहीं मिली।",
         )
 
     def unknown_folder(self, folder: str, allowed: str) -> Done:

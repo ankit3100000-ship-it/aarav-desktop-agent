@@ -74,6 +74,7 @@ class MainWindow(QMainWindow):
         self._settings = settings
         self._assistant = assistant
         self._preferences = preferences
+        assistant.charm.allowed = preferences.flirting
         self._preferences_path = settings.data_dir / "preferences.json"
         self._voice = None
         self._companion = None  # the 3D character on the desktop
@@ -227,6 +228,7 @@ class MainWindow(QMainWindow):
         hands_free = add("Hands-free (just speak)", self._hands_free_clicked, True)
         desktop = add("On the desktop", self._on_desktop_clicked, True)
         roaming = add("Walk around", self._roaming_clicked, True)
+        flirting = add("Light flirting (asks first)", self._flirting_clicked, True)
         menu.addSeparator()
         when_free = [
             add("Memory", self._open_memory),
@@ -240,6 +242,7 @@ class MainWindow(QMainWindow):
             hands_free.setChecked(self._preferences.hands_free)
             desktop.setChecked(self._companion is not None)
             roaming.setChecked(self._preferences.roaming)
+            flirting.setChecked(self._preferences.flirting)
             roaming.setEnabled(self._companion is not None)
             for item in when_free:
                 item.setEnabled(not self.busy)
@@ -319,6 +322,11 @@ class MainWindow(QMainWindow):
         self._preferences.roaming = not self._preferences.roaming
         if self._companion is not None:
             self._companion.set_roaming(self._preferences.roaming)
+        self._save_preferences()
+
+    def _flirting_clicked(self) -> None:
+        self._preferences.flirting = not self._preferences.flirting
+        self._assistant.charm.allowed = self._preferences.flirting
         self._save_preferences()
 
     def _choose_character(self) -> None:
@@ -868,7 +876,7 @@ def main() -> int:
             client,
             Conversation(SYSTEM_PROMPT, settings.max_history_chars),
             MemoryManager(database, "default", settings.max_memory_chars),
-            DesktopTools(settings.apps, settings.folders),
+            DesktopTools.from_settings(settings),
         )
         window = MainWindow(settings, assistant, preferences)
         server = listen_for_second_start(_server_name(), window.show_window)  # noqa: F841

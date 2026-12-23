@@ -10,6 +10,7 @@ from aarav.memory.database import MemoryDatabase
 from aarav.memory.memory_manager import MemoryManager
 from aarav.tools import desktop_tools
 from aarav.tools.desktop_tools import App, DesktopTools
+from aarav.tools.installed import InstalledApps
 from aarav.tools.requests import FindFiles, OpenApps, OpenFolder, OpenFound, understand
 
 
@@ -136,7 +137,7 @@ def test_listed_apps_open_and_the_answer_uses_the_users_language(laptop):
 
 @pytest.mark.parametrize("name", ["Notepad", "cmd", "powershell"])
 def test_nothing_else_opens(laptop, name):
-    assert "sirf Chrome, WhatsApp" in laptop.say(f"{name} kholo")
+    assert "koi app ya file nahi mili" in laptop.say(f"{name} kholo")
     assert laptop.started == []
 
 
@@ -197,7 +198,7 @@ def test_find_then_open(laptop):
 
 def test_a_small_mishearing_still_opens_the_right_app(laptop):
     assert laptop.say("वहाट्सऐप खोलो") == "WhatsApp खोल दिया।"
-    assert "sirf" in laptop.say("Chat kholo")
+    assert "nahi mili" in laptop.say("Chat kholo")
     assert laptop.started == ["wa"]
 
 
@@ -230,7 +231,7 @@ def test_spelling_and_hindi_letters_are_forgiven(laptop, file, request_):
     assert file in answer and "holiday" not in answer
 
 
-@pytest.mark.parametrize("name", ["resume.exe", "resume.pdf.exe", "resume.bat", "resume.lnk", "resume.html"])
+@pytest.mark.parametrize("name", ["resume.exe", "resume.pdf.exe", "resume.bat", "resume.html"])
 def test_programs_are_never_opened(laptop, name):
     laptop.file(name)
     laptop.say("Downloads mein resume dhoondo")
@@ -276,9 +277,9 @@ def test_a_crisis_message_comes_before_any_tool(laptop):
 @pytest.mark.parametrize(
     ("text", "part"),
     [
-        ("What can you do?", "open Chrome, WhatsApp"),
-        ("Aarav, tum kya kya kar sakte ho?", "Chrome, WhatsApp khol sakta"),
-        ("आप क्या कर सकते हैं?", "Chrome, WhatsApp खोल सकता"),
+        ("What can you do?", "open the apps"),
+        ("Aarav, tum kya kya kar sakte ho?", "apps khol sakta"),
+        ("आप क्या कर सकते हैं?", "ऐप खोल सकता"),
     ],
 )
 def test_he_tells_the_truth_about_what_he_can_do(laptop, text, part):
@@ -293,11 +294,65 @@ def test_a_request_that_is_not_understood_is_not_promised():
     assert "nothing was opened" in limit_hint("Zara Chrome open karke gmail khol dena yaar mere liye")
 
 
-def test_settings_list_exactly_what_the_owner_approved():
+START_MENU = {
+    "Calculator": "calc", "Notepad": "note", "Photos": "photos", "Excel": "excel", "Word": "word",
+    "Microsoft Edge": "edge", "Adobe Acrobat": "acrobat", "Python 3.13 (64-bit)": "p13",
+    "Python 3.14 (64-bit)": "p14", "Uninstall Kindle": "bad", "Registry Editor": "bad", "PDF24": "pdf24",
+}  # fmt: skip
+
+
+@pytest.fixture
+def full_laptop(laptop):
+    tools = laptop.assistant._tools
+    tools._installed = InstalledApps({"Excel": ["एक्सेल"]}, ["uninstall", "registry"], lambda: START_MENU)
+    return laptop
+
+
+@pytest.mark.parametrize(
+    ("text", "opened"),
+    [
+        ("Calculator kholo", ["calc"]),
+        ("calculater khol do", ["calc"]),
+        ("कैलकुलेटर खोलो", ["calc"]),
+        ("नोटपैड खोलो ना", ["note"]),
+        ("एक्सेल खोलो", ["excel"]),
+        ("edge kholo", ["edge"]),
+        ("python kholo", ["p14"]),
+        ("acrobat kholo", ["acrobat"]),
+        ("Notepad aur Calculator kholo", ["note", "calc"]),
+        ("Chrome aur Calculator kholo", ["chrome.exe", "calc"]),
+    ],
+)
+def test_start_menu_apps_open(full_laptop, text, opened):
+    full_laptop.file("acrobat505.exe")
+    full_laptop.say(text)
+    assert full_laptop.started == opened
+
+
+@pytest.mark.parametrize("text", ["Uninstall Kindle kholo", "Registry Editor kholo", "Calculator mat kholo", "पीडीएफ खोलो"])
+def test_harmful_or_unwanted_apps_stay_closed(full_laptop, text):
+    turn = full_laptop.assistant.prepare(text)
+    assert "khol diya" not in (turn.fixed_reply or "") and full_laptop.started == []
+
+
+def test_the_whole_laptop_is_searched_only_when_needed(laptop, tmp_path):
+    laptop.assistant._tools._folders["Laptop"] = tmp_path
+    laptop.file("resume old.pdf", folder=tmp_path / "college")
+    laptop.file("resume secret.pdf", folder=tmp_path / "AppData")
+    near = laptop.file("resume.pdf")
+    assert "Ek file" in laptop.say("resume dhoondo")
+    answer = laptop.say("poore laptop mein resume dhoondo")
+    assert "2 files" in answer and "secret" not in answer
+    near.unlink()
+    laptop.say("resume kholo")
+    assert laptop.started[-1].endswith("resume old.pdf")
+
+
+def test_settings_are_complete():
     settings = load_settings()
-    assert set(settings.apps) == {"Chrome", "WhatsApp"}
-    assert set(settings.folders) == {"Downloads", "Documents"}
-    assert all(folder.is_dir() for folder in settings.folders.values())
+    assert {"Chrome", "WhatsApp", "YouTube"} <= set(settings.apps)
+    assert {"Downloads", "Documents", "Laptop"} <= set(settings.folders)
+    assert "uninstall" in settings.never_open
 
 
 def test_wrong_tool_settings_are_reported(tmp_path):

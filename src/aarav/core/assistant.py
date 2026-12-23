@@ -13,6 +13,7 @@ from aarav.core.conversation import Conversation, Message
 from aarav.core.language import language_of
 from aarav.core.limits import promise_correction
 from aarav.memory.memory_manager import MemoryManager
+from aarav.mind.charm import Charm
 from aarav.mind.safety import crisis_reply
 from aarav.tools.desktop_tools import DesktopTools, Words
 
@@ -46,6 +47,8 @@ class Assistant:
         self._chat = conversation
         self._tools = tools
         self.private = False
+        self.charm = Charm()
+        self._language = "english"
 
     def prepare(self, text: str, spoken: bool = False) -> Turn:
         """Decide how to answer. spoken: the reply will be read aloud."""
@@ -53,10 +56,14 @@ class Assistant:
             return Turn(text, [], fixed_reply=fixed)
         if match := _ASKS_TO_REMEMBER.match(text):
             return Turn(text, [], to_remember=match["fact"])
+        self._language = language = language_of(text, spoken)
+        if fixed := self.charm.answer(text, language):
+            return Turn(text, [], fixed_reply=fixed)
         request = self._tools.understand(text) if self._tools else None
-        if request and (done := self._tools.run(request, Words(language_of(text, spoken)))):
+        if request and (done := self._tools.run(request, Words(language))):
             return Turn(text, [], done.text, aloud=done.aloud, summary=done.summary)
         notes = "" if self.private else self.memory.prompt_text(text)
+        notes = "\n".join(n for n in (self.charm.note(), notes) if n)
         return Turn(text, self._chat.messages_for(text, notes, spoken))
 
     def stream(self, turn: Turn) -> Iterator[str]:
@@ -64,15 +71,19 @@ class Assistant:
         return self.client.stream_chat(turn.messages)
 
     def finish(self, turn: Turn, reply: str) -> str | None:
-        """Remember a completed reply for this chat. Returns a correction to show, if any."""
+        """Remember a completed reply for this chat. Returns something to add, if any:
+        a correction, or a line of poetry."""
         if turn.summary:  # file names are not put in front of the model
             reply = turn.summary
         correction = None if turn.fixed_reply else promise_correction(reply)
+        if not turn.fixed_reply and not correction:
+            correction = self.charm.after_reply(self._language)
         self._chat.record(turn.user_text, f"{reply}\n{correction}" if correction else reply)
         return correction
 
     def new_chat(self) -> None:
         self._chat.clear()
+        self.charm.reset()
         if self._tools:
             self._tools.forget()
 
