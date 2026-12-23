@@ -26,7 +26,8 @@ sign above him to open or close the microphone, click him to stop his speech, dr
 and right-click him for Chat, Memory, Settings and Quit.
 
 **Apps and files:** say or type "Chrome kholo", "Downloads mein resume dhoondo", then "pehli wali
-kholo". Only the apps and folders listed under `tools` in `config/default-settings.yaml` work.
+kholo". "Mera resume kholo" opens the file at once
+if there is only one. The speech bubble shows what he heard. Only the apps and folders listed under `tools` in `config/default-settings.yaml` work.
 
 **Window:** the AARAV character shows when he is listening, thinking or speaking. Press Talk, speak, then press Done. Stop or Esc interrupts thinking and speaking.
 Closing the window keeps AARAV in the tray; right-click the A icon to quit, or change this in

@@ -4,19 +4,29 @@ Everything not on the owner's list in the settings file is refused. File content
 """
 
 import ctypes
-import difflib
 import heapq
 import os
 import re
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from aarav.tools.requests import FindFiles, OpenApps, OpenFound, Request, WhatCanYouDo, tidy
+from aarav.tools.requests import (
+    FindFiles,
+    OpenApps,
+    OpenFolder,
+    OpenFound,
+    Request,
+    WhatCanYouDo,
+    understand,
+)
+from aarav.tools.sounds import alike, latin, sound, tidy
 
 SHOWN = 5  # files in one list
+LIST_SECONDS = 180  # a short "haan" or "pehli wali" means the list only this long
 MOST_FILES = 50_000  # looked at in one search
 
 KINDS = {
@@ -62,13 +72,20 @@ class DesktopTools:
         self._folders = folders
         self._start = start or os.startfile
         self._found: list[Path] = []
+        self._found_at = 0.0
 
     def forget(self) -> None:
         self._found = []
 
-    def run(self, request: Request, words: "Words") -> Done:
+    def understand(self, text: str) -> Request | None:
+        return understand(text, {name: app.also_called for name, app in self._apps.items()})
+
+    def run(self, request: Request, words: "Words") -> Done | None:
+        """None: it was ordinary chat after all."""
         if isinstance(request, OpenApps):
             return self._open_apps(request, words)
+        if isinstance(request, OpenFolder):
+            return self._open_folder(request.folder, words)
         if isinstance(request, FindFiles):
             return self._find(request, words)
         if isinstance(request, WhatCanYouDo):
@@ -78,23 +95,18 @@ class DesktopTools:
     # ---------- apps ----------
 
     def _open_apps(self, request: OpenApps, words: "Words") -> Done:
-        names = [self._app_called(name) for name in request.names]
-        if None in names:
-            return words.unknown_app(", ".join(self._apps))
-        failed = [name for name in names if not self._started(self._apps[name].open)]
+        failed = [name for name in request.names if not self._started(self._apps[name].open)]
         if failed:
             return words.did_not_open(", ".join(failed))
-        return words.opened(", ".join(names))
+        return words.opened(", ".join(request.names), request.more_was_asked)
 
-    def _app_called(self, spoken: str) -> str | None:
-        spoken = tidy(spoken).replace(" ", "")
-        known = {
-            tidy(called).replace(" ", ""): name
-            for name, app in self._apps.items()
-            for called in (name, *app.also_called)
-        }
-        near = difflib.get_close_matches(spoken, known, 1, 0.8)  # forgives one wrong letter
-        return known[near[0]] if near else None
+    def _open_folder(self, folder: str, words: "Words") -> Done:
+        if folder not in self._folders:
+            return words.unknown_folder(folder, ", ".join(self._folders))
+        place = self._folders[folder]
+        if not place.is_dir() or not self._started(str(place)):
+            return words.did_not_open(folder)
+        return words.opened(folder)
 
     def _started(self, target: str) -> bool:
         try:
@@ -105,7 +117,7 @@ class DesktopTools:
 
     # ---------- files ----------
 
-    def _find(self, request: FindFiles, words: "Words") -> Done:
+    def _find(self, request: FindFiles, words: "Words") -> Done | None:
         self._found = []
         if request.folder and request.folder not in self._folders:
             return words.unknown_folder(request.folder, ", ".join(self._folders))
@@ -122,9 +134,16 @@ class DesktopTools:
         matching = [f for f in files if _has_words(f.stem, request.words)]
         if not matching:
             matching = [f for f in files if _sounds_like(f.stem, request.words)]
+        if not matching and request.unsure:
+            return None
+        if not matching and request.open and not (request.folder or request.kinds):
+            return words.unknown_app(" ".join(request.words), ", ".join(self._apps))
         if not matching:
             return words.nothing_found(", ".join(folders))
         self._found = heapq.nlargest(SHOWN, matching, key=_changed)
+        self._found_at = time.monotonic()
+        if request.open and len(matching) == 1:
+            return self._open_found(OpenFound(1), words)
         lines = [
             f"{number}. {_short(file.name)} ({datetime.fromtimestamp(_changed(file)):%d-%m-%Y})"
             for number, file in enumerate(self._found, 1)
@@ -140,7 +159,10 @@ class DesktopTools:
                 break
         return files
 
-    def _open_found(self, request: OpenFound, words: "Words") -> Done:
+    def _open_found(self, request: OpenFound, words: "Words") -> Done | None:
+        old = time.monotonic() - self._found_at > LIST_SECONDS
+        if request.unsure and (not self._found or old):
+            return None
         if not self._found:
             return words.find_first()
         if request.number == 0 and len(self._found) > 1:
@@ -184,49 +206,20 @@ def _short(name: str) -> str:
 
 def _has_words(name: str, words: tuple[str, ...]) -> bool:
     name = tidy(name.replace("_", " "))
-    return all(word in name or _latin(word) in name for word in words)
+    return all(word in name or latin(word) in name for word in words)
 
 
 def _sounds_like(name: str, words: tuple[str, ...]) -> bool:
     """Forgives spelling: aadhar and aadhaar, or Hindi letters for an English file name."""
     parts = [p for p in re.split(r"[\s\d]+", tidy(name.replace("_", " "))) if len(p) > 2]
     return bool(words) and all(
-        any(difflib.SequenceMatcher(None, _latin(word), part).ratio() >= 0.75 for part in parts)
+        any(
+            alike(latin(word), part) >= 0.75
+            or (len(sound(word)) >= 3 and sound(latin(word)) == sound(part))
+            for part in parts
+        )
         for word in words
     )
-
-
-# English words that speech recognition writes in Hindi letters, as they appear in file names.
-_ENGLISH = {
-    "रिज्यूम": "resume", "रिज्यूमे": "resume", "रेज्यूमे": "resume", "रिजूमे": "resume",
-    "रेज्युमे": "resume", "सीवी": "cv", "आधार": "aadhaar", "पैन": "pan", "कार्ड": "card",
-    "बिल": "bill", "टिकट": "ticket", "रिपोर्ट": "report", "मार्कशीट": "marksheet",
-    "सर्टिफिकेट": "certificate", "इनवॉइस": "invoice", "स्टेटमेंट": "statement",
-    "प्रोजेक्ट": "project", "लेटर": "letter", "फॉर्म": "form", "नोट्स": "notes",
-}  # fmt: skip
-_ENGLISH = {tidy(hindi): english for hindi, english in _ENGLISH.items()}
-_VOWELS = dict(zip("अआइईउऊएऐओऔऑािीुूेैोौॉृं", "a a i i u u e ai o au o a i i u u e ai o au o ri n".split(),
-                   strict=True))  # fmt: skip
-_CONSONANTS = dict(zip(
-    "कखगघचछजझटठडढणतथदधनपफबभमयरलवशषसह",
-    "k kh g gh ch chh j jh t th d dh n t th d dh n p ph b bh m y r l v sh sh s h".split(),
-    strict=True,
-))  # fmt: skip
-
-
-def _latin(word: str) -> str:
-    """A rough spelling in English letters."""
-    if word in _ENGLISH:
-        return _ENGLISH[word]
-    result = ""
-    for i, letter in enumerate(word):
-        if letter in _CONSONANTS:
-            following = word[i + 1 : i + 2]
-            bare = not following or following == "्" or ("ा" <= following <= "ौ")
-            result += _CONSONANTS[letter] + ("" if bare else "a")
-        else:
-            result += _VOWELS.get(letter, "" if letter == "्" else letter)
-    return result
 
 
 def folder_path(place: str) -> Path:
@@ -266,11 +259,17 @@ class Words:
             "लगाना और इंटरनेट अभी नहीं।",
         )
 
-    def opened(self, what: str) -> Done:
+    def opened(self, what: str, more_was_asked: bool = False) -> Done:
+        rest = (
+            (" I could not do the rest.", " Baaki kaam main nahi kar sakta.",
+             " बाकी काम मैं नहीं कर सकता।") if more_was_asked else ("", "", "")
+        )  # fmt: skip
         return self._done(
             "(Opened what the user asked for.)",
-            f"Opened {what}.", f"{what} khol diya.", f"{what} खोल दिया।",
-        )  # fmt: skip
+            f"Opened {what}.{rest[0]}",
+            f"{what} khol diya.{rest[1]}",
+            f"{what} खोल दिया।{rest[2]}",
+        )
 
     def did_not_open(self, what: str) -> Done:
         return self._done(
@@ -280,12 +279,12 @@ class Words:
             f"{what} नहीं खुल पाया।",
         )
 
-    def unknown_app(self, allowed: str) -> Done:
+    def unknown_app(self, asked: str, allowed: str) -> Done:
         return self._done(
-            f"(Refused: only {allowed} may be opened.)",
-            f"I can only open {allowed}. For a file, say: find resume in Downloads.",
-            f"Main sirf {allowed} khol sakta hoon. File ke liye boliye: Downloads mein resume dhoondo.",
-            f"मैं सिर्फ {allowed} खोल सकता हूँ। फ़ाइल के लिए बोलिए: डाउनलोड्स में रिज्यूमे ढूंढो।",
+            f"(Found no such file, and only {allowed} may be opened as apps.)",
+            f"I found no file called {asked}. As apps I can open only {allowed}.",
+            f"{asked} naam ki file nahi mili. Apps mein main sirf {allowed} khol sakta hoon.",
+            f"{asked} नाम की फ़ाइल नहीं मिली। ऐप में मैं सिर्फ {allowed} खोल सकता हूँ।",
         )
 
     def unknown_folder(self, folder: str, allowed: str) -> Done:

@@ -505,6 +505,8 @@ class MainWindow(QMainWindow):
         turn = self._assistant.prepare(text, spoken)
         if turn.fixed_reply:
             self._bubble(turn.fixed_reply, "aarav")
+            if spoken:  # shows at once whether he heard it right
+                self._caption(f"Aap: {text}\n{turn.fixed_reply}")
             self._assistant.finish(turn, turn.fixed_reply)
             self._say(turn.aloud or turn.fixed_reply, spoken)
         elif turn.to_remember:

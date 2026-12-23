@@ -28,13 +28,18 @@ def test_short_spoken_english_gets_an_english_reply():
     assert "in English," in reply_hint("Hello", spoken=True)
 
 
-@pytest.mark.parametrize(("heard", "used"), [("ur", "hi"), ("de", "hi"), ("hi", "hi"), ("en", "en")])
-def test_only_hindi_or_english_is_used_with_matching_examples(heard, used):
+@pytest.mark.parametrize(
+    ("heard", "sure", "used"),
+    [("ur", 0.9, "hi"), ("de", 0.6, "hi"), ("hi", 0.9, "hi"), ("en", 0.9, "en"), ("en", 0.3, "hi")],
+)
+def test_only_hindi_or_english_is_used_with_matching_examples(heard, sure, used):
     calls = []
 
     def transcribe(_audio, **options):
         calls.append(options)
-        return [SimpleNamespace(text=" ok ")], SimpleNamespace(language=heard)
+        return [SimpleNamespace(text=" ok ")], SimpleNamespace(
+            language=heard, language_probability=sure
+        )
 
     transcriber = object.__new__(speech_input.Transcriber)
     transcriber._model = SimpleNamespace(transcribe=transcribe)

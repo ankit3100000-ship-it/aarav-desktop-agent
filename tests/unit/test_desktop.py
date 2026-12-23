@@ -547,6 +547,7 @@ def test_finding_a_file_shows_the_names_but_does_not_read_them_aloud(window, com
     window._assistant._tools = DesktopTools({}, {"Downloads": tmp_path}, lambda _: None)
     window.send("Downloads mein resume dhoondo", spoken=True)
     wait(lambda: not window.busy)
+    assert companion.said[-1].startswith("Aap: Downloads mein resume dhoondo")
     assert "resume 2026.pdf" in companion.said[-1] and "resume 2026.pdf" in shown(window)
     assert len(window._voice.spoken) == 1 and "2026" not in window._voice.spoken[0]
     assert window._assistant.client.seen == []

@@ -10,46 +10,75 @@ from aarav.memory.database import MemoryDatabase
 from aarav.memory.memory_manager import MemoryManager
 from aarav.tools import desktop_tools
 from aarav.tools.desktop_tools import App, DesktopTools
-from aarav.tools.requests import FindFiles, OpenApps, OpenFound, understand
+from aarav.tools.requests import FindFiles, OpenApps, OpenFolder, OpenFound, understand
+
+
+APPS = {"Chrome": ("google chrome", "क्रोम"), "WhatsApp": ("व्हाट्सऐप", "वाट्सऐप")}
+CHROME, WHATSAPP = OpenApps(("Chrome",)), OpenApps(("WhatsApp",))
+
+
+def resume(word="resume", folder="", **more):
+    return FindFiles((word,), frozenset(), folder, **more)
 
 
 @pytest.mark.parametrize(
     ("text", "wanted"),
     [
-        ("Chrome kholo", OpenApps(("chrome",))),
-        ("kya tum Chrome khol sakte ho?", OpenApps(("chrome",))),
-        ("Open Chrome and WhatsApp.", OpenApps(("chrome", "whatsapp"))),
-        ("आरव, ज़रा क्रोम खोल दीजिए", OpenApps(("क्रोम",))),
-        ("Downloads mein resume dhoondo", FindFiles(("resume",), frozenset(), "Downloads")),
+        ("Chrome kholo", CHROME),
+        ("kya tum Chrome khol sakte ho?", CHROME),
+        ("Open Chrome and WhatsApp.", OpenApps(("Chrome", "WhatsApp"))),
+        ("आरव, ज़रा क्रोम खोल दीजिए", CHROME),
+        ("अच्छा सुनो क्रोम खोलो ना", CHROME),
+        ("मेरे लिए क्रोम खोल के दो", CHROME),
+        ("ओपन क्रोम", CHROME),
+        ("क्रोम चालू कर", CHROME),
+        ("व्हाट्सऐप खोल दो।", WHATSAPP),
+        ("क्रोम खोलो और व्हाट्सऐप भी खोलो", OpenApps(("Chrome", "WhatsApp"))),
+        ("WhatsApp kholo aur papa ko message bhejo", OpenApps(("WhatsApp",), True)),
+        ("Downloads kholo", OpenFolder("Downloads")),
+        ("Downloads mein resume dhoondo", resume(folder="Downloads")),
+        ("resume kholo", resume(open=True)),
+        ("मेरी रिज्यूमे वाली फाइल खोलो", resume("रिज्यूमे", open=True)),
+        ("डाउनलोड में जो रिज्यूमे है वो खोलो", resume("रिज्यूमे", "Downloads", open=True)),
+        ("रिज्यूमे कहाँ है", resume("रिज्यूमे", unsure=True)),
         ("find my aadhaar pdf", FindFiles(("aadhaar",), frozenset({"pdf"}))),
         ("मेरी पीडीएफ ढूँढ दो", FindFiles((), frozenset({"pdf"}))),
         ("Desktop se photo dhundo", FindFiles((), frozenset({"photo"}), "Desktop")),
         ("pehli wali kholo", OpenFound(1)),
+        ("जो पहली वाली है उसे खोलो", OpenFound(1)),
+        ("पहली वाली", OpenFound(1, unsure=True)),
+        ("haan", OpenFound(0, unsure=True)),
         ("Open the second one", OpenFound(2)),
         ("आखिरी वाली खोलो", OpenFound(-1)),
         ("ise kholo", OpenFound(0)),
         # as speech recognition really wrote them
-        ("क्रोम खुलो", OpenApps(("क्रोम",))),
+        ("Grumkohler", CHROME),
+        ("Chrome Cooler.", CHROME),
+        ("क्रुम कुल्दो", CHROME),
+        ("वहाट्सऐप खुल दो", WHATSAPP),
         ("तुस्री वाली खोल डो।", OpenFound(2)),
-        ("डाउनलोड्स में रिज्यूमे दूंडो।", FindFiles(("रिज्यूमे",), frozenset(), "Downloads")),
-        ("दोक्युमेंस में बिल दूंतो।", FindFiles(("बिल",), frozenset(), "Documents")),
+        ("डाउनलोड्स में रिज्यूमे दूंडो।", resume("रिज्यूमे", "Downloads")),
+        ("दोख्यूमेंस में बिल दूंतो।", FindFiles(("बिल",), frozenset(), "Documents")),
     ],
 )
 def test_requests_are_understood(text, wanted):
-    assert understand(text) == wanted
+    assert understand(text, APPS) == wanted
 
 
 @pytest.mark.parametrize(
     "text",
     [
-        "मेरा दिमाग खुल गया", "मैं तुम्हें फूल दूं तो", "Chrome mat kholo", "don't open Chrome", "क्रोम मत खोलो", "Chrome kaise kholte hain",
-        "How do I open a file in Python?", "mere liye naukri dhoondo", "WhatsApp kya hai",
-        "find a good name for my dog", "main darwaza kholna bhool gaya", "start a story about a king",
+        "मेरा दिमाग खुल गया", "मैं तुम्हें फूल दूं तो", "Chrome mat kholo", "don't open Chrome",
+        "क्रोम मत खोलो", "Chrome na kholo", "Chrome kaise kholte hain", "main Chrome khol raha hoon",
+        "How do I open a file in Python?", "WhatsApp kya hai", "apna dil khol kar baat karo",
+        "main darwaza kholna bhool gaya", "start a story about a king", "mera phone kahan hai",
+        "मुझे अपना रिज्यूमे बनाना है", "haan mujhe pata hai", "क्रिकेट कौन खेल रहा है",
+        "मुझे खाने में क्या बनाना चाहिए", "", "?",
         "Chrome kholo " + "aur " * 60 + "WhatsApp kholo",
     ],
 )  # fmt: skip
 def test_ordinary_talk_is_not_a_request(text):
-    assert understand(text) is None
+    assert understand(text, APPS) is None
 
 
 class Laptop:
@@ -105,10 +134,45 @@ def test_listed_apps_open_and_the_answer_uses_the_users_language(laptop):
     assert laptop.started == ["chrome.exe", "chrome.exe", "wa", "wa"]
 
 
-@pytest.mark.parametrize("name", ["Notepad", "cmd", "powershell", "chrome.exe /x", "Chrome aur cmd"])
+@pytest.mark.parametrize("name", ["Notepad", "cmd", "powershell"])
 def test_nothing_else_opens(laptop, name):
     assert "sirf Chrome, WhatsApp" in laptop.say(f"{name} kholo")
     assert laptop.started == []
+
+
+def test_only_the_listed_program_starts_and_the_rest_is_admitted(laptop):
+    assert "Baaki kaam main nahi" in laptop.say("Chrome aur cmd kholo")
+    laptop.say("chrome.exe /x kholo")
+    assert set(laptop.started) == {"chrome.exe"}
+
+
+def test_one_matching_file_opens_at_once_and_several_are_listed(laptop):
+    file = laptop.file("Ankit Resume.pdf")
+    assert laptop.say("मेरा रिज्यूमे खोलो") == "Ankit Resume.pdf खोल दिया।"
+    assert laptop.started == [str(file)]
+    laptop.file("resume old.pdf", age=5000)
+    assert "2 files" in laptop.say("resume kholo") and len(laptop.started) == 1
+    laptop.say("doosri wali")
+    assert laptop.started[-1].endswith("resume old.pdf")
+
+
+def test_a_folder_opens(laptop):
+    laptop.say("Downloads kholo")
+    assert laptop.started == [str(laptop.downloads)]
+    assert "ijazat nahi" in laptop.say("Desktop kholo")
+
+
+@pytest.mark.parametrize("text", ["haan", "pehli wali", "mere liye naukri dhoondo", "mera bill kahan hai"])
+def test_unclear_words_stay_ordinary_chat_when_there_is_no_file(laptop, text):
+    turn = laptop.assistant.prepare(text, False)
+    assert not turn.fixed_reply and laptop.started == []
+
+
+def test_an_old_list_is_not_opened_by_a_short_yes(laptop):
+    laptop.file("resume.pdf")
+    laptop.say("resume dhoondo")
+    laptop.assistant._tools._found_at -= 1000
+    assert not laptop.assistant.prepare("haan", False).fixed_reply
 
 
 def test_success_is_never_claimed_when_windows_refuses(laptop):

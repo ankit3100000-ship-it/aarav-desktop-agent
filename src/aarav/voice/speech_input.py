@@ -13,7 +13,7 @@ from faster_whisper import WhisperModel
 SAMPLE_RATE = 16_000  # what Whisper expects
 # Words that may come. Without them Whisper hears "क्रोम खोलो" as "Grumkohler".
 EXAMPLES = {
-    "hi": "क्रोम खोलो। व्हाट्सऐप खोल दो। डाउनलोड्स में रिज्यूमे ढूंढो। पहली वाली खोलो।",
+    "hi": "क्रोम खोलो। व्हाट्सऐप खोल दो। डाउनलोड्स में रिज्यूमे ढूंढो। फाइल खोलो। पहली वाली खोलो।",
     "en": "Open Chrome. Open WhatsApp. Find my resume in Downloads. Open the first one.",
 }
 
@@ -81,8 +81,10 @@ class Transcriber:
     def _hindi_or_english_text(self, audio: np.ndarray) -> str:
         # Only the language is needed here; Whisper writes no text until it is asked for it.
         _, info = self._model.transcribe(audio, vad_filter=True)
-        # Short Hindi is often taken for Urdu, German or Italian; English is recognised well.
-        language = "en" if info.language == "en" else "hi"
+        # Short Hindi is often taken for Urdu, German or, without much certainty, English. Real
+        # English measured 0.88 or more, "फाइल खोलो" at most 0.34.
+        english = info.language == "en" and info.language_probability > 0.6
+        language = "en" if english else "hi"
         text, _ = self._run(
             audio, vad_filter=True, language=language, initial_prompt=EXAMPLES[language]
         )

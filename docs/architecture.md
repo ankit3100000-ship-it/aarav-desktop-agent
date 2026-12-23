@@ -97,7 +97,9 @@ was right 48 times out of 48. It still sometimes mentions a note that is not nee
 - `gemma3:4b` does not support tool calling, and fixed rules are safer. The price: unusual wording is
   not understood, and AARAV then says how to ask.
 - Whisper gets a few example commands first. Without them it heard "क्रोम खोलो" as "Grumkohler". With
-  a synthetic Hindi voice 48 of 54 spoken commands were understood.
+  a synthetic Hindi voice most commands were understood, but the owner's real voice did worse.
+- So the rules look for words with a meaning, in any order, and `tools/sounds.py` compares words by
+  their consonants. How well it works with a real voice, only the owner can judge.
 
 ## Planned modules
 

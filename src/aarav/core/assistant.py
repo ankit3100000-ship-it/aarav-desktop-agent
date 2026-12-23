@@ -15,7 +15,6 @@ from aarav.core.limits import promise_correction
 from aarav.memory.memory_manager import MemoryManager
 from aarav.mind.safety import crisis_reply
 from aarav.tools.desktop_tools import DesktopTools, Words
-from aarav.tools.requests import understand
 
 _ASKS_TO_REMEMBER = re.compile(
     r"^(?:please |aarav,? )*(?:(?:ye |yeh )?yaad (?:rakhna|rakho|rakhiye|rakhiyega|rakh lo|rakh lena)"
@@ -54,8 +53,8 @@ class Assistant:
             return Turn(text, [], fixed_reply=fixed)
         if match := _ASKS_TO_REMEMBER.match(text):
             return Turn(text, [], to_remember=match["fact"])
-        if self._tools and (request := understand(text)):
-            done = self._tools.run(request, Words(language_of(text, spoken)))
+        request = self._tools.understand(text) if self._tools else None
+        if request and (done := self._tools.run(request, Words(language_of(text, spoken)))):
             return Turn(text, [], done.text, aloud=done.aloud, summary=done.summary)
         notes = "" if self.private else self.memory.prompt_text(text)
         return Turn(text, self._chat.messages_for(text, notes, spoken))
