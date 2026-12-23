@@ -75,3 +75,23 @@ def test_uses_saved_memory_and_admits_when_there_is_none(client, tmp_path):
     database.close()
     assert "nahi" in unknown and "ravi" not in unknown, unknown
     assert "ravi" in known, known
+
+
+@pytest.mark.parametrize(
+    ("notes", "question", "expected"),
+    [
+        (["Mera naam Ravi hai", "preference: मुझे चाय पसंद है"], "Mera naam kya hai?", "ravi"),
+        (["मेरा नाम रवि है"], "मेरा नाम क्या है?", "रवि"),
+    ],
+)
+def test_finds_the_right_note(client, tmp_path, notes, question, expected):
+    database = MemoryDatabase(tmp_path / "m.db")
+    memory = MemoryManager(database, "default", 800)
+    for note in notes:
+        memory.save(note)
+    messages = Conversation(SYSTEM_PROMPT, 5000).messages_for(
+        question, memory.prompt_text(question)
+    )
+    reply = "".join(client.stream_chat(messages)).lower()
+    database.close()
+    assert expected in reply, reply

@@ -1,6 +1,7 @@
 """Joins microphone, speech recognition and speech for the terminal chat."""
 
 import msvcrt
+from collections.abc import Callable
 from pathlib import Path
 
 import sounddevice as sd
@@ -30,22 +31,33 @@ class VoiceManager:
         self._max_seconds = settings.max_record_seconds
 
     def listen(self) -> str:
-        """Record until Enter is pressed, then return the recognised text."""
+        """Terminal: record until Enter is pressed, then return the recognised text."""
+
+        def wait_for_enter() -> None:
+            input("[Mic ON] Speak, then press Enter: ")
+            print("[Mic OFF] Understanding...")
+
+        return self.listen_until(lambda _max_seconds: wait_for_enter())
+
+    def listen_until(self, wait_for_stop: Callable[[float], object]) -> str:
+        """Record until wait_for_stop(max_seconds) returns, then return the recognised text."""
         try:
-            audio = record(lambda: input("[Mic ON] Speak, then press Enter: "), self._max_seconds)
+            audio = record(lambda: wait_for_stop(self._max_seconds), self._max_seconds)
         except sd.PortAudioError as exc:
             raise VoiceError(
                 "The microphone could not be opened. Check Windows Settings > Privacy & "
                 f"security > Microphone. ({exc})"
             ) from exc
-        print("[Mic OFF] Understanding...")
         return self._transcriber.transcribe(audio)
 
     def say(self, text: str) -> None:
-        """Speak a reply. Any key stops it."""
+        """Terminal: speak a reply. Any key stops it."""
         _key_pressed()  # forget keys pressed before speech began
+        self.say_until(text, _key_pressed)
+
+    def say_until(self, text: str, should_stop: Callable[[], bool]) -> None:
         try:
-            self._speaker.say(text, _key_pressed)
+            self._speaker.say(text, should_stop)
         except sd.PortAudioError as exc:
             raise VoiceError(f"The speaker could not be used. ({exc})") from exc
 

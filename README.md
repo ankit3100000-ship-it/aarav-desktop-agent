@@ -2,9 +2,8 @@
 
 Your AI. Your Computer. Your Control. A local-first personal AI companion for Windows 11.
 
-**Status:** Phases 1 to 3 are built: terminal chat with `gemma3:4b`, approved memory, and
-push-to-talk voice. Voice is tested with computer-made speech; it still needs a test with a real
-person and microphone. No window or desktop control yet.
+**Status:** Phases 1 to 4 are built: local chat with `gemma3:4b`, approved memory, push-to-talk
+voice, and a desktop window with tray icon. AARAV cannot control the computer yet.
 
 ## Run
 Needs [Ollama](https://ollama.com) and [uv](https://docs.astral.sh/uv/).
@@ -13,14 +12,20 @@ Needs [Ollama](https://ollama.com) and [uv](https://docs.astral.sh/uv/).
 ollama pull gemma3:4b
 uv sync
 uv run python scripts/download_voice_models.py
-uv run aarav
+uv run aarav-app
 ```
 
-In the chat, `/help` lists the commands. Say "yaad rakhna ki ..." or type `/remember ...` to save
+`uv run aarav` starts the older terminal version.
+
+**Window:** press Talk, speak, then press Done. Stop or Esc interrupts thinking and speaking.
+Closing the window keeps AARAV in the tray; right-click the A icon to quit, or change this in
+Settings.
+
+**Terminal:** `/help` lists the commands. Say "yaad rakhna ki ..." or type `/remember ...` to save
 something; AARAV always asks first. `/memory`, `/edit`, `/forget`, `/export` and `/private` keep you
 in control. Memories are stored in `.aarav\memory.db` in your Windows user folder.
 
-**Voice:** type `/voice`. Then press Enter on an empty line, speak, and press Enter again. Any key
+**Terminal voice:** type `/voice`. Then press Enter on an empty line, speak, and press Enter again. Any key
 stops AARAV while it is speaking. The microphone is closed at all other times.
 
 Change the model in `config/default-settings.yaml`.

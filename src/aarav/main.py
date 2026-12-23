@@ -4,6 +4,7 @@ import sqlite3
 import sys
 
 from aarav.brain.ollama_client import BrainError, OllamaClient
+from aarav.core.assistant import Assistant
 from aarav.core.config import ConfigError, load_settings
 from aarav.core.conversation import Conversation
 from aarav.core.personality import SYSTEM_PROMPT
@@ -35,7 +36,8 @@ def main() -> int:
 
             return VoiceManager(settings.voice, settings.data_dir / "models")
 
-        ChatSession(client, conversation, memory, settings.data_dir, load_voice).run()
+        assistant = Assistant(client, conversation, memory)
+        ChatSession(assistant, settings.data_dir, load_voice).run()
         return 0
     except (ConfigError, BrainError) as exc:
         print(f"[Problem] {exc}")

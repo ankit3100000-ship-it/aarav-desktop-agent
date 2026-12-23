@@ -5,7 +5,7 @@ decisions simply (Hinglish is welcome) and work in small, tested steps.
 
 ## Commands
 - Set up: `uv sync` (Python 3.13; never touch the system Python 3.14)
-- Run: `uv run aarav`
+- Run: `uv run aarav-app` (window) or `uv run aarav` (terminal)
 - Fast tests: `uv run pytest`
 - Real-model tests: `uv run pytest -m live`
 - Voice check (no mic, no sound): `uv run python scripts/voice_check.py`

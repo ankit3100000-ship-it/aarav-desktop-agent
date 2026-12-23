@@ -1,10 +1,12 @@
 # Architecture
 
-## Built today (Phases 1 to 3)
+## Built today (Phases 1 to 4)
 
 ```
-main.py (starts everything)
-  -> core/session.py        commands, save confirmation, printing replies
+main.py -> core/session.py    terminal version
+ui/desktop.py                 window and tray version
+  Both use the same path:
+  -> core/assistant.py      one chat turn: safety, memory, model, correction
   -> memory/                 SQLite storage, privacy rules, choosing relevant memories
   -> core/conversation.py   session history, kept in RAM only
   -> core/personality.py    AARAV's identity and rules
@@ -24,7 +26,7 @@ main.py (starts everything)
 ## Memory
 - One SQLite file with `profiles` and `memories`. Every query includes the profile id.
 - Only code saves, and only after the user says yes. The model has no way to write memory.
-- Memories are added to the system prompt for one message at a time, up to 800 characters:
+- Memories are placed next to the user's message, for that message only, up to 800 characters:
   instructions first, then the best word match, then the newest.
 - Word matching does not connect Hindi script with Hinglish ("कॉफी" and "coffee"). This matters
   only when memories exceed the limit; local embeddings (Phase 7) can replace it.
@@ -43,11 +45,21 @@ main.py (starts everything)
 **Licences:** Piper is GPL-3.0 and the Pratham voice is non-commercial (CC BY-NC-SA). Personal use
 is fine. Replace the voice, and review Piper, before selling or distributing AARAV.
 
+## Desktop window
+- `Assistant` holds the safety and memory rules, so the window and terminal cannot differ.
+- Slow work (model, recording, speech) runs in one `Worker` thread at a time. The database and
+  chat history are used only in the window's thread.
+- Choices from Settings are stored in `.aarav/preferences.json`, not in the project.
+- The conversation is shown for the current session only and is never saved.
+
+**Lesson:** saved notes were first placed in the system prompt, far from the question. With two
+notes the model then answered "I do not know your name" 8 times out of 8. Next to the question it
+was right 48 times out of 48. It still sometimes mentions a note that is not needed.
+
 ## Planned modules
 
 | Module | Phase | Technology to evaluate |
 |---|---|---|
-| Desktop UI | 4 | PySide6 |
 | Tools and permissions | 5 | explicit tool registry |
 | AARAV MIND | 6 | local retrieval, separate consented storage |
 | Research | 7 | local embeddings, document parsers |

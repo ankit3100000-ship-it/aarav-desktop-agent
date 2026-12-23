@@ -18,12 +18,11 @@ class Conversation:
         notes: saved memories for this turn only; they are never added to the history.
         spoken: the reply will be read aloud.
         """
-        system = self._system
-        if notes:
-            system = {"role": "system", "content": f"{system['content']}\n{notes}"}
         hints = " ".join(h for h in (limit_hint(user_text), reply_hint(user_text, spoken)) if h)
         content = f"{user_text}\n\n({hints})" if hints else user_text
-        return [system, *self._history, {"role": "user", "content": content}]
+        if notes:  # small models overlook notes that are far from the question
+            content = f"[{notes}]\n\n{content}"
+        return [self._system, *self._history, {"role": "user", "content": content}]
 
     def record(self, user_text: str, reply: str) -> None:
         """Save a completed turn, dropping the oldest turns if over the limit."""

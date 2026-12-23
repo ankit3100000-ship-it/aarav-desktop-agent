@@ -1,16 +1,13 @@
 """One terminal session: handles commands, memory approval and replies."""
 
-import re
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from aarav.brain.ollama_client import BrainError, OllamaClient
-from aarav.core.conversation import Conversation
-from aarav.core.limits import promise_correction
-from aarav.memory.memory_manager import MemoryManager, MemoryRefused
-from aarav.mind.safety import crisis_reply
+from aarav.brain.ollama_client import BrainError
+from aarav.core.assistant import Assistant, Turn
+from aarav.memory.memory_manager import MemoryRefused
 
 if TYPE_CHECKING:  # the voice libraries are slow to load, so only /voice imports them
     from aarav.voice.voice_manager import VoiceManager
@@ -26,30 +23,21 @@ HELP = """\
 /profile <name>     switch to another person's separate memory
 /new                fresh chat        /exit  quit        Ctrl+C  stop a reply"""
 
-_ASKS_TO_REMEMBER = re.compile(
-    r"^(?:please |aarav,? )*(?:(?:ye |yeh )?yaad (?:rakhna|rakho|rakhiye|rakhiyega|rakh lo|rakh lena)"
-    r"|remember that|(?:ये |यह )?याद (?:रखना|रखो|रखिए|रख लो))[\s,:]*(?:ki |कि |की )?(?P<fact>\S.*)$",
-    re.IGNORECASE | re.DOTALL,
-)
 _YES = {"y", "yes", "haan", "han", "ha", "haa", "ji", "haan ji", "हाँ", "हां", "जी"}
 
 
 class ChatSession:
     def __init__(
         self,
-        client: OllamaClient,
-        conversation: Conversation,
-        memory: MemoryManager,
+        assistant: Assistant,
         export_dir: Path,
         load_voice: Callable[[], "VoiceManager"],
     ) -> None:
-        self._client = client
-        self._chat = conversation
-        self._memory = memory
+        self._assistant = assistant
+        self._memory = assistant.memory
         self._export_dir = export_dir
         self._load_voice = load_voice
         self._voice: VoiceManager | None = None
-        self._private = False
 
     def run(self) -> None:
         while True:
@@ -122,34 +110,33 @@ class ChatSession:
                 command(argument.strip())
             except MemoryRefused as exc:
                 print(f"[Not done] {exc}")
-        elif fixed := crisis_reply(text):  # never leave this to the model
-            print(f"AARAV: {fixed}")
-            self._chat.record(text, fixed)
-            self._say(fixed)
-        elif match := _ASKS_TO_REMEMBER.match(text):
+            return
+        turn = self._assistant.prepare(text, spoken=self._voice is not None)
+        if turn.fixed_reply:
+            print(f"AARAV: {turn.fixed_reply}")
+            self._assistant.finish(turn, turn.fixed_reply)
+            self._say(turn.fixed_reply)
+        elif turn.to_remember:
             try:
-                self._remember(match["fact"])
+                self._remember(turn.to_remember)
             except MemoryRefused as exc:
                 print(f"[Not saved] {exc}")
         else:
-            self._answer(text)
+            self._answer(turn)
 
-    def _answer(self, text: str) -> None:
+    def _answer(self, turn: Turn) -> None:
         """Print one reply. Only finished replies are added to the history."""
-        notes = "" if self._private else self._memory.prompt_text(text)
-        spoken = self._voice is not None
         print("AARAV: ", end="", flush=True)
         parts: list[str] = []
         try:
-            for piece in self._client.stream_chat(self._chat.messages_for(text, notes, spoken)):
+            for piece in self._assistant.stream(turn):
                 parts.append(piece)
                 print(piece, end="", flush=True)
             print()
             reply = "".join(parts)
-            if correction := promise_correction(reply):
+            if correction := self._assistant.finish(turn, reply):
                 print(f"AARAV: {correction}")
                 reply = f"{reply}\n{correction}"
-            self._chat.record(text, reply)
             self._say(reply)
         except BrainError as exc:
             print(f"\n[Problem] {exc}")
@@ -157,11 +144,11 @@ class ChatSession:
             print("\n[Stopped]")
 
     def _new(self, _: str) -> None:
-        self._chat.clear()
+        self._assistant.new_chat()
         print("Fresh chat started. Saved memories are kept.")
 
     def _remember(self, text: str) -> None:
-        if self._private:
+        if self._assistant.private:
             raise MemoryRefused("Private chat is on. Turn it off with /private first.")
         category, content = self._memory.check(text)
         if not _confirm(f'Save to memory ({category}): "{content}"?'):
@@ -180,7 +167,7 @@ class ChatSession:
     def _edit(self, argument: str) -> None:
         number, _, text = argument.partition(" ")
         if self._memory.edit(_number(number), text):
-            self._chat.clear()
+            self._assistant.new_chat()
             print("Changed. A fresh chat was started so the old version is not used.")
         else:
             print("Nothing changed: no memory with that number, or the same text exists.")
@@ -195,7 +182,7 @@ class ChatSession:
         elif not self._memory.forget(_number(argument)):
             print("No memory with that number.")
             return
-        self._chat.clear()
+        self._assistant.new_chat()
         print("Deleted. A fresh chat was started so it is not used any more.")
 
     def _export(self, _: str) -> None:
@@ -205,15 +192,14 @@ class ChatSession:
         print(f"Wrote {count} memories to {path}\nThe file is not encrypted. Keep it safe.")
 
     def _toggle_private(self, _: str) -> None:
-        self._private = not self._private
-        self._chat.clear()
-        state = "ON: memory is not used or saved" if self._private else "OFF"
+        self._assistant.set_private(not self._assistant.private)
+        state = "ON: memory is not used or saved" if self._assistant.private else "OFF"
         print(f"Private chat is {state}. Fresh chat started.")
 
     def _switch_profile(self, name: str) -> None:
         if name:
             self._memory.switch_profile(name)
-            self._chat.clear()  # one person's chat must not reach another
+            self._assistant.new_chat()  # one person's chat must not reach another
         print(f"Current profile: {self._memory.profile}")
 
 

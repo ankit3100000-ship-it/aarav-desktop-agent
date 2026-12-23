@@ -1,6 +1,7 @@
 import pytest
 
 from aarav.brain.ollama_client import BrainError
+from aarav.core.assistant import Assistant
 from aarav.core.conversation import Conversation
 from aarav.core.session import ChatSession
 from aarav.memory.database import MemoryDatabase
@@ -40,7 +41,8 @@ def run(monkeypatch, tmp_path):
 
         monkeypatch.setattr("builtins.input", fake_input)
         client = FakeClient(replies)
-        ChatSession(client, Conversation("sys", 1000), memory, tmp_path, load_voice).run()
+        assistant = Assistant(client, Conversation("sys", 1000), memory)
+        ChatSession(assistant, tmp_path, load_voice).run()
         return client.seen
 
     go.memory = memory
@@ -92,7 +94,7 @@ def test_memory_reaches_the_model_until_deleted(run):
     run.memory.save("chai pasand hai")
     number = run.memory.all()[0].id
     seen = run(["hello", f"/forget {number}", "hello"])
-    assert "chai pasand hai" in seen[0][0]
+    assert "chai pasand hai" in seen[0][-1]
     assert seen[1] == ["sys", "hello"]  # no note and no earlier chat
 
 
@@ -100,7 +102,7 @@ def test_private_chat_neither_uses_nor_saves(run):
     run.memory.save("chai pasand hai")
     seen = run(["/private", "hello", "/remember kuch aur", "yes", "/private", "hello"])
     assert seen[0] == ["sys", "hello"]
-    assert "chai" in seen[-1][0]
+    assert "chai" in seen[-1][-1]
     assert len(run.memory.all()) == 1
 
 

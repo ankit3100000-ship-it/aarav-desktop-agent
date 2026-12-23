@@ -1,0 +1,66 @@
+"""One chat turn from start to finish. Shared by the terminal and the desktop window.
+
+Usage: prepare() -> stream() -> finish(). Only stream() is slow, so a window can run it in
+another thread while the database and history stay in the main thread.
+"""
+
+import re
+from collections.abc import Iterator
+from dataclasses import dataclass
+
+from aarav.brain.ollama_client import OllamaClient
+from aarav.core.conversation import Conversation, Message
+from aarav.core.limits import promise_correction
+from aarav.memory.memory_manager import MemoryManager
+from aarav.mind.safety import crisis_reply
+
+_ASKS_TO_REMEMBER = re.compile(
+    r"^(?:please |aarav,? )*(?:(?:ye |yeh )?yaad (?:rakhna|rakho|rakhiye|rakhiyega|rakh lo|rakh lena)"
+    r"|remember that|(?:ये |यह )?याद (?:रखना|रखो|रखिए|रख लो))[\s,:]*(?:ki |कि |की )?(?P<fact>\S.*)$",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+@dataclass(frozen=True)
+class Turn:
+    user_text: str
+    messages: list[Message]
+    fixed_reply: str | None = None  # crisis reply; the model is not used
+    to_remember: str | None = None  # ask the user before saving this; the model is not used
+
+
+class Assistant:
+    def __init__(
+        self, client: OllamaClient, conversation: Conversation, memory: MemoryManager
+    ) -> None:
+        self.client = client
+        self.memory = memory
+        self._chat = conversation
+        self.private = False
+
+    def prepare(self, text: str, spoken: bool = False) -> Turn:
+        """Decide how to answer. spoken: the reply will be read aloud."""
+        if fixed := crisis_reply(text):  # never leave this to the model
+            return Turn(text, [], fixed_reply=fixed)
+        if match := _ASKS_TO_REMEMBER.match(text):
+            return Turn(text, [], to_remember=match["fact"])
+        notes = "" if self.private else self.memory.prompt_text(text)
+        return Turn(text, self._chat.messages_for(text, notes, spoken))
+
+    def stream(self, turn: Turn) -> Iterator[str]:
+        """Yield the model's reply piece by piece. Safe to run in another thread."""
+        return self.client.stream_chat(turn.messages)
+
+    def finish(self, turn: Turn, reply: str) -> str | None:
+        """Remember a completed reply for this chat. Returns a correction to show, if any."""
+        correction = None if turn.fixed_reply else promise_correction(reply)
+        self._chat.record(turn.user_text, f"{reply}\n{correction}" if correction else reply)
+        return correction
+
+    def new_chat(self) -> None:
+        self._chat.clear()
+
+    def set_private(self, private: bool) -> None:
+        """Private chat neither uses nor saves memory. Always starts a fresh chat."""
+        self.private = private
+        self.new_chat()

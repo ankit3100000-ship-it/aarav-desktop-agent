@@ -25,23 +25,30 @@ class OllamaClient:
         )
         self.last_stats: dict = {}
 
+    @property
+    def model(self) -> str:
+        return self._s.model
+
     def close(self) -> None:
         self._http.close()
 
-    def check_ready(self) -> None:
-        """Raise BrainError if Ollama is off or the model is not downloaded."""
+    def installed_models(self) -> list[str]:
+        """Names of downloaded models. Raises BrainError if Ollama is off."""
         try:
             response = self._http.get("/api/tags")
             response.raise_for_status()
-            names = {m["name"] for m in response.json()["models"]}
+            return sorted(m["name"] for m in response.json()["models"])
         except httpx.TransportError as exc:
             raise BrainError(
                 "Ollama is not running. Start the Ollama app and try again."
             ) from exc
         except (httpx.HTTPStatusError, ValueError, KeyError, TypeError) as exc:
             raise BrainError(f"Ollama gave an unexpected answer: {exc}") from exc
+
+    def check_ready(self) -> None:
+        """Raise BrainError if Ollama is off or the model is not downloaded."""
         wanted = self._s.model if ":" in self._s.model else f"{self._s.model}:latest"
-        if wanted not in names:
+        if wanted not in self.installed_models():
             raise BrainError(
                 f"Model '{self._s.model}' is not downloaded. Run: ollama pull {self._s.model}"
             )

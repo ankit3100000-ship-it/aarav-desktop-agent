@@ -10,6 +10,8 @@
 - The microphone opens only after Enter in voice mode and closes on the next Enter. At most 60
   seconds are kept. Audio stays in RAM and is never written to disk or sent anywhere.
 - Replies are checked too: a promise to act (alarm, message) gets an automatic correction.
+- Closing the window stops speech and throws away a recording in progress.
+- Weather, news, scores and prices get a "you have no internet" note, so they are not invented.
 - Conversations live in RAM only and are never logged by AARAV.
 - No API keys or secrets are used.
 - Possible self-harm language gets a fixed reply with helplines (112, Tele-MANAS 14416) from code;
