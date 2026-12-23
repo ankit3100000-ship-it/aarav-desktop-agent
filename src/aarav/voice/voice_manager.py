@@ -19,14 +19,16 @@ class VoiceError(Exception):
 
 class VoiceManager:
     def __init__(self, settings: VoiceSettings, models: Path) -> None:
-        whisper = models / "whisper-small"
+        small, large = models / "whisper-small", models / "whisper-turbo"
         piper = models / "piper" / settings.voice_file
-        if not (whisper / "model.bin").exists() or not piper.exists():
+        if not (small / "model.bin").exists() or not piper.exists():
             raise VoiceError(
                 "Voice models are missing. Run: uv run python scripts/download_voice_models.py"
             )
         try:
-            self._transcriber = Transcriber(whisper, settings.cpu_threads)
+            self._transcriber = Transcriber(
+                small, settings.cpu_threads, large if (large / "model.bin").exists() else None
+            )
             self._speaker = Speaker(piper, settings.speed)
         except Exception as exc:  # the libraries raise many different types
             raise VoiceError(f"Voice models could not be loaded: {exc}") from exc

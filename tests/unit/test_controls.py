@@ -89,7 +89,8 @@ def test_an_alarm_is_made_audible():
     [("आबास कम करो।", ("volume", "down")), ("अवास बरहाओ।", ("volume", "up")),
      ("आवास बन्दिकरा।", ("volume", "off")), ("ब्राइतनेस बरहतो।", ("brightness", "up")),
      ("बुल्यूम पचास करो।", ("volume", 50)), ("अगला गान चला।", ("media", "next")),
-     ("मेरा आवास दिल्ली में है।", None), ("बंद करो।", None)],
+     ("वलियूं बढ़ादो", ("volume", "up")), ("वालियूम पचास करो।", ("volume", 50)),
+     ("आवाज तीज़ करो।", ("volume", "up")), ("मेरा आवास दिल्ली में है।", None), ("बंद करो।", None)],
 )  # fmt: skip
 def test_what_speech_recognition_really_wrote(heard, request_):
     assert understand(heard) == request_

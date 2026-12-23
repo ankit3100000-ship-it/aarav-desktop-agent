@@ -140,3 +140,15 @@ direction for every reply and no example sentences, because it copied them.
 | Research | 7 | local embeddings, document parsers |
 
 A module's folder is created only when its phase begins.
+
+## Better listening (replaces the earlier notes about Whisper small and example commands)
+
+- On the graphics card AARAV uses Whisper large-v3-turbo (1.6 GB on disk, about 1 GB on the card, beside
+  Gemma: 3.7-3.9 of 4 GB). Without the card, or when it is full, Whisper small runs on the processor.
+- A sentence is first heard without example commands. Only if it looks like a command is it heard again
+  with fitting examples. For other short sentences the examples may correct the spelling, but only to
+  something that sounds alike. Before, ordinary talk was sometimes turned into a command.
+- The slow first half of Whisper's work is done once per sentence and forgotten afterwards.
+- Measured with a synthetic voice (clear, quiet, echo): ordinary talk nearly perfect 29 of 42 (before 9),
+  app commands 47 of 54, sound controls 41 of 42, alarms 39 of 42, dance and compliments 12 of 12.
+- On battery the card is slow: about 1.5 seconds per sentence instead of 1.

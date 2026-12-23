@@ -45,7 +45,7 @@ COUPLETS = [
 
 _POETRY = re.compile(
     r"(?=.*(?:sh[ae]*y[ae]*ri|\bshir(?:ee|i)|\bsher\b|\bghazal|शा[यए]री|शेर|ग़ज़ल|गजल))"
-    r"(?=.*(?:s[ua]na|bol|kaho|\btell|\brecite|\bsay\b|\bek aur|another|सुना|बोल|कहो|एक और))"
+    r"(?=.*(?:s[ua]na|bol|kaho|\btell|\brecite|\bsay\b|\bek aur|another|सु?ना|बोल|कहो|एक और))"
     r"|^\W*(?:urdu |उर्दू )?(?:sh[ae]*y[ae]*ri|शा[यए]री)(?: please| plz)?\W*$",
     re.IGNORECASE | re.DOTALL,
 )

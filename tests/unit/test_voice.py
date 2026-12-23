@@ -28,24 +28,54 @@ def test_short_spoken_english_gets_an_english_reply():
     assert "in English," in reply_hint("Hello", spoken=True)
 
 
-@pytest.mark.parametrize(
-    ("heard", "sure", "used"),
-    [("ur", 0.9, "hi"), ("de", 0.6, "hi"), ("hi", 0.9, "hi"), ("en", 0.9, "en"), ("en", 0.3, "hi")],
-)
-def test_only_hindi_or_english_is_used_with_matching_examples(heard, sure, used):
-    calls = []
+def hearing(texts, language="hi", sure=1.0):
+    """A transcriber that hears these texts one after the other, and the list of its calls."""
+    calls, texts = [], list(texts)
 
     def transcribe(_audio, **options):
         calls.append(options)
-        return [SimpleNamespace(text=" ok ")], SimpleNamespace(
-            language=heard, language_probability=sure
+        text = texts.pop(0) if len(texts) > 1 else texts[0]
+        return [SimpleNamespace(text=f" {text} ")], SimpleNamespace(
+            language=language, language_probability=sure
         )
 
     transcriber = object.__new__(speech_input.Transcriber)
-    transcriber._model = SimpleNamespace(transcribe=transcribe)
-    assert transcriber.transcribe(np.zeros(16000, np.float32)) == "ok"
-    assert calls[-1]["language"] == used
-    assert calls[-1]["initial_prompt"] == speech_input.EXAMPLES[used]
+    transcriber._model = SimpleNamespace(transcribe=transcribe, forget=lambda: None)
+    return transcriber.transcribe(np.zeros(16000, np.float32)), calls
+
+
+@pytest.mark.parametrize(
+    ("language", "sure", "used"),
+    [("hi", 0.9, [None]), ("en", 0.99, [None]), ("en", 0.94, [None, "hi"]), ("ur", 0.9, [None, "hi"])],
+)
+def test_only_hindi_or_certain_english_is_used(language, sure, used):
+    long = "one two three four five six seven"
+    text, calls = hearing([long], language, sure)
+    assert text == long and [c.get("language") for c in calls] == used
+
+
+@pytest.mark.parametrize(
+    ("heard", "suggested", "used"),
+    [
+        ("क्रुंपूलोग", "क्रोम खोलो", "क्रोम खोलो"),
+        ("Not bad, good though.", "नोटपैड खोल दो।", "नोटपैड खोल दो।"),
+        ("मैं थोड़ा थक गया हूँ", "कैमरा खोलो", "मैं थोड़ा थक गया हूँ"),
+        ("मैं खुश हूँ", "में खोलो", "मैं खुश हूँ"),
+        ("How are you?", "शायरी सुनाओ", "How are you?"),
+        ("तुम क्या करो", "डांस करो", "तुम क्या करो"),
+    ],
+)
+def test_command_examples_may_correct_but_not_invent(heard, suggested, used):
+    assert hearing([heard, suggested])[0] == used
+
+
+@pytest.mark.parametrize(
+    ("first", "examples"),
+    [("सुबह साथ बजे", "TIME_EXAMPLES"), ("आबास कम करो", "CONTROL_EXAMPLES"), ("notepad खोल दो", "OPEN_EXAMPLES")],
+)
+def test_a_command_is_heard_again_with_fitting_examples(first, examples):
+    text, calls = hearing([first, "second"])
+    assert text == "second" and calls[-1]["initial_prompt"] == getattr(speech_input, examples)
 
 
 def test_recording_is_limited_and_closes_the_microphone(monkeypatch):
@@ -82,16 +112,3 @@ def test_speech_stops_when_interrupted(monkeypatch):
 def test_missing_models_are_explained(tmp_path):
     with pytest.raises(VoiceError, match="download_voice_models"):
         VoiceManager(load_settings().voice, tmp_path)
-
-
-def test_a_sentence_about_time_is_heard_again_with_time_words():
-    calls = []
-
-    def transcribe(_audio, **options):
-        calls.append(options)
-        return [SimpleNamespace(text="सुबह साथ बजे")], SimpleNamespace(language="hi", language_probability=1)
-
-    transcriber = object.__new__(speech_input.Transcriber)
-    transcriber._model = SimpleNamespace(transcribe=transcribe)
-    transcriber.transcribe(np.zeros(16000, np.float32))
-    assert [c.get("initial_prompt") for c in calls[1:]] == [speech_input.EXAMPLES["hi"], speech_input.TIME_EXAMPLES]
