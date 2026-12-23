@@ -43,11 +43,26 @@ class FakeClient:
 class FakeVoice:
     def __init__(self, heard="नमस्ते"):
         self.heard, self.spoken, self.recordings = heard, [], 0
+        self.waits, self.sentences, self.open = 0, [], False
 
     def listen_until(self, wait_for_stop):
         self.recordings += 1
         wait_for_stop(5)
         return self.heard
+
+    def wait_for_sentence(self, should_stop):
+        self.waits += 1
+        self.open = True
+        while not should_stop() and not self.sentences:
+            time.sleep(0.005)
+        self.open = False
+        return None if should_stop() else self.sentences.pop(0)
+
+    def understand(self, audio):
+        return audio
+
+    def say_while_arriving(self, pieces, should_stop, on_loudness):
+        self.say_until("".join(pieces), should_stop, on_loudness)
 
     def say_until(self, text, should_stop, on_loudness):
         on_loudness(0.8)
@@ -290,3 +305,111 @@ def test_talk_button_stays_when_the_character_is_hidden(window):
     window._preferences.show_character = True
     window._place_character()
     assert window._character.isVisible() and window._mic.isVisible()
+
+
+@pytest.fixture
+def hands_free(window):
+    voice = window._voice = FakeVoice()
+    assert voice.waits == 0  # closed until the user turns it on
+    window._hands_free.click()
+    wait(lambda: voice.open)
+    yield window, voice
+
+
+def test_hands_free_conversation_needs_no_button(hands_free):
+    window, voice = hands_free
+    assert window._character.mood is Mood.LISTENING and "ON" in window._status.text()
+    for number in (1, 2):
+        voice.sentences.append(f"sentence {number}")
+        wait(lambda n=number: len(voice.spoken) == n and voice.open)
+    *earlier, last = window._assistant.client.seen[1]
+    assert earlier == ["sys", "sentence 1", "ok"] and last.startswith("sentence 2")
+
+
+def test_does_not_listen_while_speaking(hands_free):
+    window, voice = hands_free
+    during = []
+    voice.say_until = lambda text, stop, loud: during.append(voice.open)
+    voice.sentences.append("hello")
+    wait(lambda: during and voice.open)
+    assert during == [False]
+
+
+def test_unclear_sound_is_ignored(hands_free):
+    window, voice = hands_free
+    voice.sentences.append("")
+    wait(lambda: voice.waits == 2 and voice.open)
+    assert window._assistant.client.seen == []
+
+
+def test_stop_listening_closes_the_microphone(hands_free):
+    window, voice = hands_free
+    window._mic.click()
+    assert not voice.open and not window._preferences.hands_free
+    for _ in range(20):
+        QApplication.processEvents()
+    assert voice.waits == 1 and window._mic.text() == "Talk"
+
+
+def test_typing_works_while_hands_free(hands_free):
+    window, voice = hands_free
+    type_and_send(window, "typed")
+    wait(lambda: voice.spoken == ["ok"] and voice.open)
+
+
+def test_hidden_window_does_not_listen_and_showing_it_resumes(hands_free):
+    window, voice = hands_free
+    window.close()
+    for _ in range(20):
+        QApplication.processEvents()
+    assert not voice.open and not window.busy
+    window.show_window()
+    wait(lambda: voice.open)
+
+
+def test_broken_microphone_turns_hands_free_off(window):
+    voice = window._voice = FakeVoice()
+
+    def broken(_stop):
+        voice.waits += 1
+        raise RuntimeError("no microphone")
+
+    voice.wait_for_sentence = broken
+    window._hands_free.click()
+    wait(lambda: "no microphone" in shown(window))
+    assert voice.waits == 1 and not window._preferences.hands_free
+
+
+def test_clicking_the_character_stops_speech(hands_free):
+    window, voice = hands_free
+    stopped = []
+
+    def long_speech(_text, should_stop, loud):
+        loud(0.5)
+        while not should_stop():
+            time.sleep(0.005)
+        stopped.append(True)
+
+    voice.say_until = long_speech
+    voice.sentences.append("hello")
+    wait(lambda: "Speaking" in window._status.text())
+    window._character.clicked.emit()
+    wait(lambda: stopped and voice.open)
+    voice.sentences.append("next")
+    wait(lambda: len(window._assistant.client.seen) == 2)
+    assert "ok" in window._assistant.client.seen[1]  # a finished reply stays in the chat
+    window.stop()
+
+
+def test_reply_is_kept_when_the_speaker_breaks(window):
+    voice = window._voice = FakeVoice()
+
+    def broken(_text, _stop, _loud):
+        raise RuntimeError("no speaker")
+
+    voice.say_until = broken
+    window._speak.setChecked(True)
+    type_and_send(window, "hello there")
+    wait(lambda: not window.busy)
+    assert "ok" in shown(window) and "no speaker" in shown(window)
+    assert window._assistant.client.seen

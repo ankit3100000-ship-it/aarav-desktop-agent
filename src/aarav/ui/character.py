@@ -9,10 +9,11 @@ import time
 from enum import Enum
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Slot
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import (
     QColor,
     QHideEvent,
+    QMouseEvent,
     QPainter,
     QPainterPath,
     QPaintEvent,
@@ -41,6 +42,8 @@ class Mood(Enum):
 
 
 class Character(QWidget):
+    clicked = Signal()
+
     def __init__(self) -> None:
         super().__init__()
         self._picture = QPixmap(str(PICTURE))
@@ -73,6 +76,9 @@ class Character(QWidget):
         if loudness > 0:
             self._mood = Mood.SPEAKING
         self._loudness = loudness
+
+    def mousePressEvent(self, _event: QMouseEvent) -> None:
+        self.clicked.emit()
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)

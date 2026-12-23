@@ -3,7 +3,7 @@
 import getpass
 import sys
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 
 from PySide6.QtCore import QLockFile, Qt, QTimer, Slot
@@ -60,7 +60,10 @@ class Bubble(QLabel):
 
 
 class MainWindow(QMainWindow):
-    """States: idle, busy (thinking or speaking) and recording. Only one job runs at a time."""
+    """States: idle, waiting (hands-free, microphone open), recording and busy.
+
+    Only one job runs at a time. Waiting gives way to anything the user does.
+    """
 
     def __init__(self, settings: Settings, assistant: Assistant, preferences: Preferences) -> None:
         super().__init__()
@@ -72,10 +75,11 @@ class MainWindow(QMainWindow):
         self._worker: Worker | None = None
         self._stop = threading.Event()  # stops recording, thinking or speaking
         self._recording = False
+        self._waiting = False
         self._discard_recording = False
         self._quitting = False
-        self._build()
         self._build_tray()
+        self._build()
         self._note("Namaste! Type a message, or press Talk and speak in Hindi or English.")
 
     # ---------- layout ----------
@@ -99,6 +103,11 @@ class MainWindow(QMainWindow):
 
         self._speak = self._button("Voice replies", self._voice_replies_changed, "Read replies aloud")
         self._speak.setCheckable(True)
+        self._hands_free = self._button(
+            "Hands-free", self._hands_free_clicked, "Talk without pressing any button"
+        )
+        self._hands_free.setCheckable(True)
+        self._hands_free.setChecked(self._preferences.hands_free)
         self._private = self._button("Private", self._private_changed, "Do not use or save memory")
         self._private.setCheckable(True)
         self._new = self._button("New chat", self._new_chat, "Clear this conversation")
@@ -111,7 +120,8 @@ class MainWindow(QMainWindow):
 
         options = QHBoxLayout()
         for button in (
-            self._speak, self._private, self._new, self._memory_button, self._settings_button,
+            self._hands_free, self._speak, self._private, self._new, self._memory_button,
+            self._settings_button,
         ):  # fmt: skip
             options.addWidget(button)
         options.addStretch()
@@ -141,6 +151,7 @@ class MainWindow(QMainWindow):
         self._bottom.addWidget(self._send)
 
         self._character = Character()
+        self._character.clicked.connect(self._character_clicked)
         self._side = QWidget()
         side = QVBoxLayout(self._side)
         side.setContentsMargins(0, 0, 0, 0)
@@ -241,7 +252,7 @@ class MainWindow(QMainWindow):
 
     @property
     def busy(self) -> bool:
-        return self._worker is not None
+        return self._worker is not None and not self._waiting
 
     def _show_state(self, status: str = READY) -> None:
         self._status.setText(status)
@@ -250,13 +261,19 @@ class MainWindow(QMainWindow):
             self._settings_button,
         ):  # fmt: skip
             widget.setEnabled(not self.busy)
-        self._mic.setEnabled(not self.busy or self._recording)
-        self._mic.setText("Done" if self._recording else "Talk")
-        self._mic.setProperty("recording", self._recording)
+        hands_free = self._preferences.hands_free
+        microphone_open = self._recording or self._waiting
+        self._hands_free.setChecked(hands_free)
+        self._mic.setEnabled(hands_free or not self.busy or self._recording)
+        self._mic.setText(
+            "Done" if self._recording else "Stop listening" if hands_free else "Talk"
+        )
+        self._mic.setProperty("recording", microphone_open)
+        self._tray.setIcon(app_icon(listening=microphone_open))
         self._mic.style().polish(self._mic)
         self._stop_button.setEnabled(self.busy and not self._recording)
         self._character.set_mood(
-            Mood.LISTENING if self._recording else Mood.THINKING if self.busy else Mood.IDLE
+            Mood.LISTENING if microphone_open else Mood.THINKING if self.busy else Mood.IDLE
         )
 
     def _start(
@@ -266,14 +283,17 @@ class MainWindow(QMainWindow):
         done: Callable[[object], None],
         failed: Callable[[str], None] | None = None,
         piece: Callable[[str], None] | None = None,
+        waiting: bool = False,
     ) -> None:
         """Run work in another thread. The callbacks always run in the window's thread."""
+        self._end_waiting()
+        self._waiting = waiting
         self._stop.clear()
         self._on_piece, self._on_done, self._on_failed = piece, done, failed or self._problem
         worker = Worker(work, self)
         # Bound methods of this window, so Qt delivers the signals in the window's thread.
         worker.piece.connect(self._piece_arrived)
-        worker.loudness.connect(self._character.set_loudness)
+        worker.loudness.connect(self._sound_playing)
         worker.succeeded.connect(self._work_succeeded)
         worker.failed.connect(self._work_failed)
         self._worker = worker
@@ -282,8 +302,14 @@ class MainWindow(QMainWindow):
 
     @Slot(str)
     def _piece_arrived(self, text: str) -> None:
-        if self._on_piece:
+        if self._on_piece and self.sender() is self._worker:
             self._on_piece(text)
+
+    @Slot(float)
+    def _sound_playing(self, loudness: float) -> None:
+        if self.sender() is self._worker:
+            self._status.setText("Speaking... press Stop or Esc to interrupt.")
+            self._character.set_loudness(loudness)
 
     @Slot(object)
     def _work_succeeded(self, value: object) -> None:
@@ -294,13 +320,26 @@ class MainWindow(QMainWindow):
         self._work_ended(self._on_failed, error)
 
     def _work_ended(self, callback: Callable, value: object) -> None:
+        if self.sender() is not self._worker:  # a hands-free wait that was already ended
+            return
         self._worker.wait()
         self._worker.deleteLater()
         self._worker = None
-        self._recording = False
+        self._recording = self._waiting = False
         self._show_state()
         if not self._quitting:
             callback(value)
+            self._listen_hands_free()
+
+    def _end_waiting(self) -> None:
+        """Close the hands-free microphone now and forget what it was hearing."""
+        if self._waiting:
+            self._stop.set()
+            self._worker.wait()  # at most about a tenth of a second
+            self._worker.deleteLater()
+            self._worker = None
+            self._waiting = False
+            self._show_state()
 
     def _problem(self, error: str) -> None:
         self._note(f"Problem: {error}")
@@ -314,7 +353,9 @@ class MainWindow(QMainWindow):
         text = self._input.text().strip()
         if text and not self.busy:
             self._input.clear()
-            self.send(text, spoken=self._speak.isChecked())
+            self._end_waiting()
+            self.send(text, spoken=self._speak.isChecked() or self._preferences.hands_free)
+            self._listen_hands_free()
 
     def send(self, text: str, spoken: bool) -> None:
         self._bubble(text, "user")
@@ -340,27 +381,54 @@ class MainWindow(QMainWindow):
         label = self._bubble("...", "aarav")
         parts: list[str] = []
 
-        def work(worker: Worker) -> bool:
-            for text in self._assistant.stream(turn):
-                if self._stop.is_set():
-                    return False
-                worker.piece.emit(text)
-            return True
+        def work(worker: Worker) -> tuple[bool, str]:
+            """Returns whether the reply is complete, and what went wrong with the voice."""
+            completed = False
+
+            def pieces() -> Iterator[str]:
+                nonlocal completed
+                for text in self._assistant.stream(turn):
+                    if self._stop.is_set():
+                        return
+                    worker.piece.emit(text)
+                    yield text
+                completed = True
+
+            voice, voice_error = None, ""
+            if spoken:
+                try:
+                    voice = self._get_voice()
+                except Exception as exc:  # the written reply is still useful
+                    voice_error = str(exc)
+            if voice is None:
+                for _ in pieces():
+                    pass
+                return completed, voice_error
+            try:
+                voice.say_while_arriving(pieces(), self._stop.is_set, worker.loudness.emit)
+            except Exception as exc:
+                if not completed:
+                    raise
+                voice_error = str(exc)
+            return completed, voice_error
 
         def piece(text: str) -> None:
             parts.append(text)
             label.setText("".join(parts).strip())
             label.fit(self._bubble_limit())
 
-        def done(completed: object) -> None:
-            reply = "".join(parts)
+        def done(result: object) -> None:
+            completed, voice_error = result
             if not completed:
                 self._note("Stopped. This reply is not used in the rest of the chat.")
                 return
-            if correction := self._assistant.finish(turn, reply):
+            interrupted = self._stop.is_set()
+            if correction := self._assistant.finish(turn, "".join(parts)):
                 self._bubble(correction, "aarav")
-                reply = f"{reply}\n{correction}"
-            self._say(reply, spoken)
+            if voice_error:
+                self._problem(voice_error)
+            elif correction and not interrupted:
+                self._say(correction, spoken)
 
         def failed(error: str) -> None:
             if not parts:
@@ -390,8 +458,64 @@ class MainWindow(QMainWindow):
                 lambda _: None,
             )
 
+    def _hands_free_clicked(self) -> None:
+        self._set_hands_free(not self._preferences.hands_free)
+        if self._preferences.hands_free:
+            self._note(
+                "Hands-free is on: the microphone stays open while this window is open, and "
+                "AARAV answers anything he hears, also a TV. Audio is never saved. "
+                "Press Stop listening at any time. Click AARAV to stop his speech."
+            )
+            self._listen_hands_free()
+        else:
+            self._note("Hands-free is off. The microphone is closed.")
+
+    def _set_hands_free(self, on: bool) -> None:
+        self._preferences.hands_free = on
+        self._save_preferences()
+        if not on:
+            self._end_waiting()
+        self._show_state(self._status.text() if self.busy else READY)
+
+    def _listen_hands_free(self) -> None:
+        """Open the microphone if hands-free is on and AARAV is doing nothing else."""
+        if not self._preferences.hands_free or self._worker or self._quitting:
+            return
+        if not self.isVisible():  # never listen while hidden in the tray
+            return
+        if self._voice is None:
+            self._start(
+                "Preparing voice...", lambda _: self._get_voice(), lambda _: None, self._no_hands
+            )
+            return
+        self._start(
+            "Microphone is ON. Just speak.",
+            lambda _: self._voice.wait_for_sentence(self._stop.is_set),
+            self._sentence_ended,
+            self._no_hands,
+            waiting=True,
+        )
+
+    def _sentence_ended(self, audio: object) -> None:
+        if audio is not None and self._preferences.hands_free and self.isVisible():
+            self._start(
+                "Understanding...",
+                lambda _: self._voice.understand(audio),
+                lambda text: text and self.isVisible() and self.send(text, spoken=True),
+            )
+
+    def _no_hands(self, error: str) -> None:
+        self._set_hands_free(False)  # do not try again and again
+        self._problem(f"{error} Hands-free is now off.")
+
+    def _character_clicked(self) -> None:
+        if self.busy and not self._recording:
+            self.stop()
+
     def _mic_clicked(self) -> None:
-        if self._recording:
+        if self._preferences.hands_free and not self._recording:
+            self._hands_free_clicked()
+        elif self._recording:
             self._mic.setEnabled(False)
             self._status.setText("Microphone closed. Understanding...")
             self._character.set_mood(Mood.THINKING)
@@ -437,11 +561,13 @@ class MainWindow(QMainWindow):
         )
 
     def _open_memory(self) -> None:
+        self._end_waiting()
         dialog = MemoryDialog(self, self._assistant.memory, self._settings.data_dir)
         dialog.exec()
         if dialog.changed:
             self._assistant.new_chat()
             self._clear_messages("Memory changed, so a fresh chat was started.")
+        self._listen_hands_free()
 
     def _open_settings(self) -> None:
         self._start(
@@ -483,8 +609,10 @@ class MainWindow(QMainWindow):
         self.showNormal()
         self.raise_()
         self.activateWindow()
+        self._listen_hands_free()
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        self._end_waiting()
         if self._quitting or not self._preferences.keep_in_tray or not self._tray.isVisible():
             event.accept()
             self.quit()
@@ -519,6 +647,7 @@ class MainWindow(QMainWindow):
         if self._quitting:
             return
         self._quitting = True
+        self._end_waiting()
         self.stop()
         self.hide()
         self._tray.hide()

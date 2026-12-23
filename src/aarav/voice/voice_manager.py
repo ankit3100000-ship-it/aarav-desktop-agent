@@ -1,12 +1,14 @@
 """Joins microphone, speech recognition and speech for the terminal chat."""
 
 import msvcrt
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
+import numpy as np
 import sounddevice as sd
 
 from aarav.core.config import VoiceSettings
+from aarav.voice.speech_detector import SAMPLE_RATE, STEP, SpeechDetector
 from aarav.voice.speech_input import Transcriber, record
 from aarav.voice.speech_output import Speaker
 
@@ -44,10 +46,26 @@ class VoiceManager:
         try:
             audio = record(lambda: wait_for_stop(self._max_seconds), self._max_seconds)
         except sd.PortAudioError as exc:
-            raise VoiceError(
-                "The microphone could not be opened. Check Windows Settings > Privacy & "
-                f"security > Microphone. ({exc})"
-            ) from exc
+            raise _microphone_error(exc) from exc
+        return self._transcriber.transcribe(audio)
+
+    def wait_for_sentence(self, should_stop: Callable[[], bool]) -> np.ndarray | None:
+        """Hands-free: keep the microphone open until a sentence is over. None if stopped.
+
+        Sound without speech is dropped at once. Nothing is written to disk.
+        """
+        detector = SpeechDetector(self._max_seconds)
+        try:
+            with sd.InputStream(SAMPLE_RATE, STEP, channels=1, dtype="float32") as microphone:
+                while not should_stop():
+                    step, _overflowed = microphone.read(STEP)
+                    if (sentence := detector.feed(step[:, 0].copy())) is not None:
+                        return sentence
+        except sd.PortAudioError as exc:
+            raise _microphone_error(exc) from exc
+        return None
+
+    def understand(self, audio: np.ndarray) -> str:
         return self._transcriber.transcribe(audio)
 
     def say(self, text: str) -> None:
@@ -65,6 +83,24 @@ class VoiceManager:
             self._speaker.say(text, should_stop, on_loudness)
         except sd.PortAudioError as exc:
             raise VoiceError(f"The speaker could not be used. ({exc})") from exc
+
+    def say_while_arriving(
+        self,
+        pieces: Iterable[str],
+        should_stop: Callable[[], bool],
+        on_loudness: Callable[[float], None],
+    ) -> None:
+        try:
+            self._speaker.say_while_arriving(pieces, should_stop, on_loudness)
+        except sd.PortAudioError as exc:
+            raise VoiceError(f"The speaker could not be used. ({exc})") from exc
+
+
+def _microphone_error(exc: Exception) -> VoiceError:
+    return VoiceError(
+        "The microphone could not be opened. Check Windows Settings > Privacy & "
+        f"security > Microphone. ({exc})"
+    )
 
 
 def _key_pressed() -> bool:

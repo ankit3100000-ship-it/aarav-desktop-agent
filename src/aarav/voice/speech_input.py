@@ -1,5 +1,7 @@
 """Microphone recording and speech-to-text. Audio stays in memory, never on disk."""
 
+import ctypes
+import os
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -33,25 +35,56 @@ def record(wait_for_stop: Callable[[], object], max_seconds: float) -> np.ndarra
 
 class Transcriber:
     def __init__(self, model_dir: Path, cpu_threads: int) -> None:
-        # The CPU is used because the chat model fills most of the 4 GB GPU.
-        self._model = WhisperModel(
-            str(model_dir),
-            device="cpu",
-            compute_type="int8",
-            cpu_threads=cpu_threads,
+        self._model_dir = model_dir
+        self._cpu_threads = cpu_threads
+        self.on_graphics_card = False
+        try:
+            # About 0.4 GB, so it fits beside the chat model, and is several times faster.
+            _load_graphics_libraries()
+            self._model = self._load("cuda", "int8_float16")
+            self._run(np.zeros(SAMPLE_RATE, np.float32), language="en", vad_filter=False)
+            self.on_graphics_card = True
+        except (OSError, RuntimeError, ValueError):
+            self._model = self._load("cpu", "int8")
+
+    def _load(self, device: str, compute_type: str) -> WhisperModel:
+        return WhisperModel(
+            str(self._model_dir),
+            device=device,
+            compute_type=compute_type,
+            cpu_threads=self._cpu_threads,
             local_files_only=True,
         )
+
+    def _run(self, audio: np.ndarray, **options: object) -> tuple[str, object]:
+        segments, info = self._model.transcribe(audio, beam_size=5, **options)
+        return " ".join(s.text.strip() for s in segments).strip(), info
 
     def transcribe(self, audio: np.ndarray) -> str:
         """Return the spoken text in Hindi or English, or '' when there is no speech."""
         if audio.size < SAMPLE_RATE // 4:
             return ""
-        segments, info = self._model.transcribe(audio, vad_filter=True, beam_size=5)
+        try:
+            return self._hindi_or_english_text(audio)
+        except RuntimeError:  # for example, the graphics card is full
+            if not self.on_graphics_card:
+                raise
+            self.on_graphics_card = False
+            self._model = self._load("cpu", "int8")
+            return self._hindi_or_english_text(audio)
+
+    def _hindi_or_english_text(self, audio: np.ndarray) -> str:
+        text, info = self._run(audio, vad_filter=True)
         if info.language not in ("hi", "en"):
-            segments, _ = self._model.transcribe(
-                audio, vad_filter=True, beam_size=5, language=_hindi_or_english(info)
-            )
-        return " ".join(s.text.strip() for s in segments).strip()
+            text, _ = self._run(audio, vad_filter=True, language=_hindi_or_english(info))
+        return text
+
+
+def _load_graphics_libraries() -> None:
+    """Use the NVIDIA files that Ollama already installed. Raises OSError if they are missing."""
+    folder = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Ollama/lib/ollama/cuda_v12"
+    for name in ("cublasLt64_12.dll", "cublas64_12.dll"):
+        ctypes.WinDLL(str(folder / name))
 
 
 def _hindi_or_english(info: object) -> str:

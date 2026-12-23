@@ -32,18 +32,19 @@ QPushButton#mic[recording="true"] { background: #B3443F; border-color: #B3443F; 
 """
 
 
-def app_icon(size: int = 64) -> QIcon:
-    return QIcon(avatar(size))
+def app_icon(size: int = 64, listening: bool = False) -> QIcon:
+    """The red icon means that the microphone is open."""
+    return QIcon(avatar(size, "#E05A52" if listening else ACCENT))
 
 
-def avatar(size: int) -> QPixmap:
+def avatar(size: int, colour: str = ACCENT) -> QPixmap:
     """AARAV's mark: a letter A in a ring."""
     pixmap = QPixmap(size, size)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QColor(ACCENT))
+    painter.setBrush(QColor(colour))
     painter.drawEllipse(0, 0, size, size)
     painter.setPen(QColor("#0E1317"))
     font = QFont("Segoe UI", weight=QFont.Weight.Bold)
