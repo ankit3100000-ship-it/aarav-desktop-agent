@@ -1,7 +1,11 @@
 """Talks to the local Ollama server over its HTTP API."""
 
 import json
-from collections.abc import Iterator
+import os
+import subprocess
+import time
+from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import httpx
 
@@ -16,9 +20,20 @@ class _ModelCrashed(Exception):
     """Ollama is running, but the model inside it stopped."""
 
 
+_NOT_RUNNING = "Ollama is not running. Start the Ollama app and try again."
+_APP = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Ollama/ollama app.exe"
+
+
+def start_ollama() -> None:
+    """Start the installed Ollama app in the background. A second start does no harm."""
+    if _APP.exists():
+        subprocess.Popen([str(_APP), "--hide"], creationflags=subprocess.CREATE_NO_WINDOW)
+
+
 class OllamaClient:
     def __init__(
-        self, settings: BrainSettings, transport: httpx.BaseTransport | None = None
+        self, settings: BrainSettings, transport: httpx.BaseTransport | None = None,
+        start_server: Callable[[], None] | None = None,
     ) -> None:
         self._s = settings
         self._http = httpx.Client(
@@ -28,6 +43,32 @@ class OllamaClient:
             trust_env=False,  # ignore system proxies: this traffic must stay local
         )
         self.last_stats: dict = {}
+        self._start_server = start_server
+        self._can_start = start_server is not None
+        self.patience_s = 120  # right after Windows starts, everything is slow
+        self.should_stop: Callable[[], bool] = lambda: False
+
+    def wake(self) -> None:
+        """Start Ollama, once. Does not wait for it."""
+        start, self._start_server = self._start_server, None
+        if start:
+            try:
+                start()
+            except OSError:
+                pass  # then the user is told that Ollama is not running
+
+    def _wait_until_running(self) -> bool:
+        if not self._can_start:
+            return False
+        self.wake()
+        end = time.monotonic() + self.patience_s
+        while time.monotonic() < end and not self.should_stop():
+            try:
+                self._http.get("/api/version")
+                return True
+            except httpx.TransportError:
+                time.sleep(0.5)
+        return False
 
     @property
     def model(self) -> str:
@@ -43,9 +84,8 @@ class OllamaClient:
             response.raise_for_status()
             return sorted(m["name"] for m in response.json()["models"])
         except httpx.TransportError as exc:
-            raise BrainError(
-                "Ollama is not running. Start the Ollama app and try again."
-            ) from exc
+            self.wake()
+            raise BrainError(_NOT_RUNNING) from exc
         except (httpx.HTTPStatusError, ValueError, KeyError, TypeError) as exc:
             raise BrainError(f"Ollama gave an unexpected answer: {exc}") from exc
 
@@ -63,19 +103,25 @@ class OllamaClient:
         A model can fail to start when another program fills the graphics card for a moment, so
         that is tried once more. A reply that has already begun is never started again.
         """
-        for last_try in (False, True):
+        waited = crashed = False
+        for last_try in (False, False, True):
             started = False
             try:
                 for text in self._stream_once(messages):
                     started = True
                     yield text
                 return
+            except httpx.ConnectError as exc:  # nothing was sent yet, so asking again is safe
+                if waited or not self._wait_until_running():
+                    raise BrainError(_NOT_RUNNING) from exc
+                waited = True
             except _ModelCrashed as exc:
-                if started or last_try:
+                if started or crashed or last_try:
                     raise BrainError(
                         "The AI model stopped. Usually the graphics card is full. Close heavy "
                         "programs (games, VRoid Studio) and try again."
                     ) from exc
+                crashed = True
 
     def _stream_once(self, messages: list[dict[str, str]]) -> Iterator[str]:
         payload = {
@@ -114,6 +160,8 @@ class OllamaClient:
                         self.last_stats = chunk
         except httpx.TimeoutException as exc:
             raise BrainError("The model took too long to answer.") from exc
+        except httpx.ConnectError:
+            raise
         except httpx.TransportError as exc:
             raise BrainError("Lost the connection to Ollama.") from exc
         except json.JSONDecodeError as exc:

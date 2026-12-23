@@ -46,7 +46,8 @@ def raise_error(exc_type):
 @pytest.mark.parametrize(
     ("handler", "message"),
     [
-        (raise_error(httpx.ConnectError), "Lost the connection"),
+        (raise_error(httpx.ConnectError), "not running"),
+        (raise_error(httpx.ReadError), "Lost the connection"),
         (raise_error(httpx.ReadTimeout), "too long"),
         (lambda r: httpx.Response(404, json={"error": "model not found"}), "model not found"),
         (lambda r: httpx.Response(500, content=b"oops"), "HTTP 500"),
@@ -106,3 +107,33 @@ def test_a_reply_that_has_begun_is_not_said_twice():
         for text in client_for(handler).stream_chat(MESSAGES):
             seen.append(text)
     assert seen == ["half"] and len(calls) == 1
+
+
+def test_a_sleeping_ollama_is_started_once_and_waited_for():
+    starts, calls = [], []
+
+    def handler(request):
+        calls.append(request.url.path)
+        if len(calls) < 4:
+            raise httpx.ConnectError("off")
+        if request.url.path == "/api/version":
+            return httpx.Response(200, json={})
+        return ndjson({"message": {"content": "ok"}}, {"done": True})
+
+    client = OllamaClient(
+        SETTINGS, transport=httpx.MockTransport(handler), start_server=lambda: starts.append(1)
+    )
+    assert "".join(client.stream_chat([])) == "ok"
+    assert starts == [1] and calls.count("/api/chat") == 2
+
+
+def test_waiting_for_ollama_ends():
+    client = OllamaClient(
+        SETTINGS, transport=httpx.MockTransport(raise_error(httpx.ConnectError)), start_server=lambda: None
+    )
+    client.patience_s = 0
+    with pytest.raises(BrainError, match="not running"):
+        list(client.stream_chat([]))
+    client.patience_s, client.should_stop = 60, lambda: True  # the Stop button
+    with pytest.raises(BrainError, match="not running"):
+        list(client.stream_chat([]))

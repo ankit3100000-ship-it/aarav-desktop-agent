@@ -1,30 +1,32 @@
-"""Starting AARAV together with Windows: a shortcut in the user's own Startup folder."""
+"""Starting AARAV together with Windows.
 
-import os
-import subprocess
+An entry in the user's own "Run" list, without administrator rights. Windows works through this list
+before the Startup folder, which on a laptop with many start-up programs came minutes later.
+"""
+
+import sys
+import winreg
 from pathlib import Path
 
-LINK = (
-    Path(os.environ.get("APPDATA", ""))
-    / "Microsoft/Windows/Start Menu/Programs/Startup/AARAV.lnk"
-)
-_SCRIPT = Path(__file__).parents[3] / "scripts" / "make_shortcut.ps1"
+KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+NAME = "AARAV"
+APP = Path(sys.executable).with_name("aarav-app.exe")
 
 
 def is_on() -> bool:
-    return LINK.exists()
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, KEY) as key:
+            return bool(winreg.QueryValueEx(key, NAME)[0])
+    except FileNotFoundError:
+        return False
 
 
 def switch(on: bool) -> None:
     """Raises OSError when it did not work."""
-    if not on:
-        LINK.unlink(missing_ok=True)
-        return
-    subprocess.run(
-        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(_SCRIPT), "Startup"],
-        capture_output=True,
-        timeout=30,
-        creationflags=subprocess.CREATE_NO_WINDOW,
-    )
-    if not is_on():
-        raise OSError("The Startup shortcut could not be made.")
+    if on and not APP.exists():
+        raise OSError(f"{APP} is missing. Run: uv sync")
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, KEY) as key:
+        if on:
+            winreg.SetValueEx(key, NAME, 0, winreg.REG_SZ, f'"{APP}"')
+        elif is_on():
+            winreg.DeleteValue(key, NAME)

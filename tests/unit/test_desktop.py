@@ -1,6 +1,7 @@
 import os
 import threading
 import time
+import winreg
 from datetime import datetime
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -633,8 +634,13 @@ def test_greeting_fits_the_time(hour, words):
     assert desktop.greeting(datetime(2026, 12, 23, hour), "hinglish") == words
 
 
-def test_start_with_windows_can_be_switched_off(window, monkeypatch, tmp_path):
-    monkeypatch.setattr(desktop.startup, "LINK", tmp_path / "AARAV.lnk")
-    desktop.startup.LINK.write_text("x")
-    window._autostart_clicked()
-    assert not desktop.startup.is_on()
+def test_start_with_windows_can_be_switched_on_and_off(window, monkeypatch):
+    # A key of its own, so the user's real start-up list is never touched.
+    monkeypatch.setattr(desktop.startup, "KEY", r"Software\AARAV-test")
+    try:
+        window._autostart_clicked()
+        assert desktop.startup.is_on()
+        window._autostart_clicked()
+        assert not desktop.startup.is_on()
+    finally:
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, r"Software\AARAV-test")

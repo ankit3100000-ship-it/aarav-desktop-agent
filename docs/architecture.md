@@ -118,7 +118,8 @@ second time, with time words as examples; `repair()` fixes its usual spelling mi
 
 ## Sound, screen, music and start-up
 `tools/controls.py` understands, `tools/windows_controls.py` calls Windows (Core Audio, the LCD device,
-media keys). `tools/startup.py` makes or deletes one shortcut in the user's Startup folder.
+media keys). `tools/startup.py` adds or removes one entry in the user's Run list: the Startup folder came minutes
+later. If Ollama is off, `brain/ollama_client.py` starts it once and waits up to two minutes.
 
 ## Listening
 `mind/support.py` finds the subject by fixed words. The first answer and all exercises are written

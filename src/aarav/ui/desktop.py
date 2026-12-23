@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from aarav.brain.ollama_client import OllamaClient
+from aarav.brain.ollama_client import OllamaClient, start_ollama
 from aarav.core.assistant import Assistant, Turn
 from aarav.core.config import Settings, load_settings
 from aarav.core.conversation import Conversation
@@ -96,6 +96,7 @@ class MainWindow(QMainWindow):
         self._quitting = False
         self._build_tray()
         self._build()
+        self._brain_ready = False
         self._rounds_left = 0
         self._clock = QTimer(self)
         self._clock.timeout.connect(self._check_reminders)
@@ -617,6 +618,8 @@ class MainWindow(QMainWindow):
             self._note("Not saved.")
 
     def _ask_model(self, turn: Turn, spoken: bool) -> None:
+        if not self._brain_ready:
+            self._note("Laptop abhi start ho raha hai. Main jaag raha hoon, jawab mein thoda time lagega.")
         label = self._bubble("...", "aarav")
         parts: list[str] = []
 
@@ -626,12 +629,14 @@ class MainWindow(QMainWindow):
 
             def pieces() -> Iterator[str]:
                 nonlocal completed
+                self._assistant.client.should_stop = self._stop.is_set
                 for text in self._assistant.stream(turn):
                     if self._stop.is_set():
                         return
                     worker.piece.emit(text)
                     yield text
                 completed = True
+                self._brain_ready = True
 
             voice, voice_error = None, ""
             if spoken:
@@ -829,7 +834,7 @@ class MainWindow(QMainWindow):
         self._voice = None  # reload with the new speed next time
         if self._preferences.model != client.model:
             brain = replace(self._settings.brain, model=self._preferences.model)
-            self._assistant.client = OllamaClient(brain)
+            self._assistant.client = OllamaClient(brain, start_server=start_ollama)
             client.close()
             self._note(f"Now using {brain.model}. The first reply will be slower.")
 
@@ -841,11 +846,14 @@ class MainWindow(QMainWindow):
 
     # ---------- window and tray ----------
 
-    def check_brain(self, tries: int = 7) -> None:
+    def check_brain(self, tries: int = 24) -> None:
         """Tell the user when Ollama is off or the model is missing. When both start together
-        with Windows, Ollama needs a little longer, so it is asked again for half a minute."""
+        with Windows, Ollama needs a little longer, so it is asked again for two minutes."""
         if self._quitting:
             return
+
+        def ready(_: object) -> None:
+            self._brain_ready = True
 
         def failed(error: str) -> None:
             if tries > 1:
@@ -856,7 +864,7 @@ class MainWindow(QMainWindow):
 
         self._start(
             "Checking the AI model...", lambda _: self._assistant.client.check_ready(),
-            lambda _: None, failed,
+            ready, failed,
         )  # fmt: skip
 
     def _check_again(self, tries: int) -> None:
@@ -996,7 +1004,7 @@ def main() -> int:
             return 0
         preferences = Preferences.load(settings.data_dir / "preferences.json")
         brain = replace(settings.brain, model=preferences.model or settings.brain.model)
-        client = OllamaClient(brain)
+        client = OllamaClient(brain, start_server=start_ollama)
         database = MemoryDatabase(settings.data_dir / "memory.db")
         assistant = Assistant(
             client,
