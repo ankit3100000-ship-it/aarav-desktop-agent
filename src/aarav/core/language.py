@@ -3,6 +3,10 @@
 import re
 
 _DEVANAGARI = re.compile(r"[\u0900-\u097F]")
+_HINDI_ONLY = (
+    "Reply only in simple everyday Hindi. Write every word in Devanagari (देवनागरी), "
+    "with no English letters. जवाब सिर्फ़ देवनागरी में लिखिए।"
+)
 # Common Hinglish words that are not also ordinary English words.
 _HINGLISH = set(
     "hai hain hoon hu ho tha thi kya kyu kyun kaise kaisa kaisi kab kahan kaun mujhe mera meri mere "
@@ -18,12 +22,13 @@ def reply_hint(text: str, spoken: bool = False) -> str | None:
     spoken: the reply will be read aloud. The Hindi voice needs Devanagari, not Hinglish.
     """
     if _DEVANAGARI.search(text):
-        return "Reply only in simple Hindi, in Devanagari."
+        return _HINDI_ONLY
     words = re.findall(r"[a-z]+", text.lower())
     if any(word in _HINGLISH for word in words):
         if spoken:
-            return "Reply only in simple everyday Hindi, in Devanagari."
+            return _HINDI_ONLY
         return "Reply only in natural Hinglish, in English letters."
-    if len(words) >= 3:
+    # Speech recognition writes Hindi in Devanagari, so spoken English letters mean English.
+    if len(words) >= 3 or (spoken and words):
         return "Reply only in English, even if the notes are in Hindi."
     return None

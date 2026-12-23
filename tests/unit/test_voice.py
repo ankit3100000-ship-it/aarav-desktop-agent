@@ -24,6 +24,10 @@ def test_hinglish_reply_is_devanagari_when_spoken():
     assert "Hinglish" in reply_hint("kya haal hai")
 
 
+def test_short_spoken_english_gets_an_english_reply():
+    assert "in English," in reply_hint("Hello", spoken=True)
+
+
 @pytest.mark.parametrize(
     ("scores", "expected"),
     [([("ur", 0.6), ("hi", 0.3), ("en", 0.05)], "hi"), ([("cy", 0.5), ("en", 0.3)], "en")],
