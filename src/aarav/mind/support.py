@@ -161,6 +161,28 @@ _NOT_ME = re.compile(
     r"(?<!\S)(?:mat|don t|not|dost|friend|bhai|behen|sister|brother|usk[aeio]|usne|unk[aeio]|he|she|they|tum|tumhe"
     r"|aap|aapko|you|movie|film|gaana|मत|दोस्त|भाई|बहन|उसका|उसकी|उसके|उसको|उसने|वो|तुम|तुम्हें|आप|आपको|फिल्म)(?!\S)"
 )
+_NAHI = r"(?:nahin?|nhi|नहीं|नही)"
+_AM = r"(?:hoon|hun|hu|hai|हूं|हू|है|raha|rahi|रहा|रही)"
+_FEELING = (
+    r"(?:dukhi|dukh|udaa?s|pareshaa?n|sad|tension|stress|gussa|akel[aie]|chinta|lonely|angry|worried"
+    r"|दुखी|दुख|उदास|परेशान|टेंशन|स्ट्रेस|गुस्सा|अकेला|अकेली|चिंता)"
+)
+# "main dukhi nahi hoon", "no tension", "I am not sad": the feeling is denied.
+_DENIED = re.compile(
+    rf"(?<!\S){_FEELING} (?:(?:to|ab|bilkul|तो|अब|बिल्कुल) )?{_NAHI}(?= {_AM}(?!\S)|$)"
+    rf"|(?<!\S)(?:not|no|no longer)(?: (?:so|very|really|at all))? {_FEELING}(?!\S)"
+)
+# Speech recognition often writes कुश or खूश for खुश.
+_GLAD_WORD = r"(?:khush|happy|मस्त|mast|[खक][ुू][शष]|खुशी|khushi)"
+_HAPPY = re.compile(
+    rf"(?<!\S){_GLAD_WORD}(?!\S)|(?<!\S)(?:theek|thik|ठीक|better|behtar|बेहतर|achha|acha|अच्छा) (?:lag |लग |feel )?{_AM}(?!\S)"
+)
+_UNHAPPY = re.compile(rf"(?<!\S){_GLAD_WORD} {_NAHI}|(?<!\S)not happy|unhappy|na ?khush|नाखुश")
+_NOW_HAPPY = (
+    "That is lovely to hear! What made the difference?",
+    "Arre waah, ye sunkar bahut achha laga! Kis baat se khushi mili?",
+    "अरे वाह, ये सुनकर बहुत अच्छा लगा! किस बात से ख़ुशी मिली?",
+)
 _ABOUT_OTHERS = re.compile(r"\b(?:what is|kya hota|kya hoti|kise kehte|meaning of)\b|क्या होता|क्या होती|किसे कहते")
 _LONG = re.compile(
     r"(?:hafte|hafton|mahine|mahino|weeks?|months?|kai din|saal) (?:se|for)|for (?:\w+ )?(?:weeks|months|years)"
@@ -242,6 +264,7 @@ class Support:
         waiting, self._waiting = self._waiting, ""
         short = len(plain.split()) <= 6
         topic = None if _ABOUT_OTHERS.search(plain) else self._find(plain)
+        denied = bool(_DENIED.search(plain))
         if waiting == "offer" and short and _YES.match(plain) and not _NO.search(plain):
             return self._exercise()
         if waiting in EXERCISES and short and not topic:
@@ -251,6 +274,10 @@ class Support:
             if _YES.match(plain) or _BETTER.search(plain):
                 self._learn(waiting, helped=True)
                 return _GLAD[self._column]
+        if not topic and self.active and (denied or _HAPPY.search(plain)):
+            self.reset()  # the hard moment is over: no more careful questions
+            self._column = ("english", "hinglish", "hindi").index(language)
+            return _NOW_HAPPY[self._column] if short else None
         self._turns = max(0, self._turns - 1)
         if topic and self.active and topic[0] != "grief":
             topic = self._topic  # "papa gussa karenge" does not make it a talk about anger
@@ -291,6 +318,9 @@ class Support:
 
     @staticmethod
     def _find(plain: str):
+        if _UNHAPPY.search(plain):
+            return next(topic for topic in _TOPICS if topic[0] == "sad")
+        plain = _DENIED.sub(" ", plain)
         return next((topic for topic in _TOPICS if topic[1].search(plain)), None)
 
     def _next(self) -> str | None:

@@ -68,3 +68,27 @@ def test_grief_starts_afresh():
     support = Support()
     support.answer("mann nahi lag raha", "hinglish")
     assert "afsos" in support.answer("meri nani guzar gayi", "hinglish")
+
+
+@pytest.mark.parametrize(
+    "text", ["main khush hoon", "ab main bahut khush hoon", "मैं खुश हूँ।", "मैं कुश हूं", "main dukhi nahi hoon", "ab theek hoon"]
+)
+def test_good_news_ends_the_careful_talk(text):
+    support = Support()
+    support.answer("mera mann udaas hai", "hinglish")
+    assert "achha laga" in support.answer(text, "hinglish")
+    assert not support.active and support.note() == "" and support.after_reply() is None
+
+
+@pytest.mark.parametrize(
+    "text", ["main khush hoon", "main dukhi nahi hoon, main khush hoon", "मुझे कोई टेंशन नहीं है", "I am not sad"]
+)
+def test_happy_people_are_not_consoled(text):
+    support = Support()
+    assert support.answer(text, "hinglish") is None and not support.active
+
+
+@pytest.mark.parametrize("text", ["main khush nahi hoon", "मैं खुश नहीं हूँ", "tension nahi jaa rahi", "khush hoon par akela lagta hai"])
+def test_sadness_with_these_words_is_still_heard(text):
+    support = Support()
+    assert support.answer(text, "hinglish") and support.active
