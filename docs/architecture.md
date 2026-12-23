@@ -13,7 +13,7 @@ ui/desktop.py                 window and tray version
   -> core/language.py       tells the model which language to reply in
   -> core/limits.py         warns the model about actions it cannot do
   -> mind/safety.py         fixed reply for possible crisis messages, before the model
-  -> voice/                  microphone, speech recognition, speech (loaded only by /voice)
+  -> voice/                  microphone, speech recognition, speech (loaded on first use)
   -> core/config.py         reads config/default-settings.yaml
   -> brain/ollama_client.py -> Ollama on 127.0.0.1:11434 -> model on the GPU
 ```
@@ -33,7 +33,7 @@ ui/desktop.py                 window and tray version
 - Conversation summaries and saved workflows are not built yet.
 
 ## Voice
-`Enter -> microphone -> Whisper small (CPU) -> the normal chat path -> Piper or Windows voice`
+`Enter -> microphone -> Whisper small -> the normal chat path -> Piper or Windows voice`
 
 - Spoken text goes through the same crisis, memory and limit checks as typed text.
 - Whisper runs on the CPU because the chat model uses about 3 GB of the 4 GB GPU. It takes about

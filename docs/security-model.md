@@ -7,7 +7,7 @@
 - Memory is saved only after a yes. Passwords, PINs, long ID or card numbers and mental-health
   details are refused. Profiles are separated in every database query.
 - Deleted memories are overwritten in the database file, and the current chat is cleared.
-- The microphone opens only after Enter in voice mode and closes on the next Enter. At most 60
+- In the terminal, the microphone opens only after Enter in voice mode and closes on the next Enter. At most 60
   seconds are kept. Audio stays in RAM and is never written to disk or sent anywhere.
 - Replies are checked too: a promise to act (alarm, message) gets an automatic correction.
 - Hands-free mode is off until the owner turns it on; the choice is remembered. While it is on, the
