@@ -67,7 +67,7 @@ def window(app, tmp_path):
     assistant = Assistant(
         FakeClient(), Conversation("sys", 1000), MemoryManager(database, "default", 800)
     )
-    w = MainWindow(replace(load_settings(), data_dir=tmp_path), assistant, Preferences())
+    w = MainWindow(replace(load_settings(), data_dir=tmp_path), assistant, Preferences(tray_explained=True))
     w.show()
     yield w
     w.stop()
@@ -241,3 +241,28 @@ def test_long_replies_are_not_cut_off(window):
         for label in window._scroll.widget().findChildren(desktop.Bubble):
             assert label.height() >= label.heightForWidth(label.width())
             assert label.width() <= window._scroll.viewport().width()
+
+
+def test_starting_again_shows_the_hidden_window(window):
+    server = desktop.listen_for_second_start("aarav-test-server", window.show_window)
+    window.close()
+    assert window.isHidden()
+    results = []
+    second = threading.Thread(
+        target=lambda: results.append(desktop.show_running_app("aarav-test-server"))
+    )
+    second.start()
+    wait(lambda: results and window.isVisible())
+    second.join()
+    assert results == [True]
+    server.close()
+    assert desktop.show_running_app("aarav-test-server") is False
+
+
+def test_first_close_asks_and_quit_means_quit(window, monkeypatch):
+    quits = []
+    monkeypatch.setattr(desktop.QApplication, "quit", lambda: quits.append(True))
+    window._preferences.tray_explained = False
+    monkeypatch.setattr(window, "_ask_about_tray", lambda: False)
+    window.close()
+    wait(lambda: quits)

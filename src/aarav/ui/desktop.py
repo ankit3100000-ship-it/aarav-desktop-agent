@@ -1,5 +1,6 @@
 """AARAV's desktop window."""
 
+import getpass
 import sys
 import threading
 from collections.abc import Callable
@@ -7,6 +8,7 @@ from dataclasses import replace
 
 from PySide6.QtCore import QLockFile, Qt, QTimer, Slot
 from PySide6.QtGui import QAction, QCloseEvent, QResizeEvent
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -448,16 +450,31 @@ class MainWindow(QMainWindow):
             event.accept()
             self.quit()
             return
+        if not self._preferences.tray_explained and not self._ask_about_tray():
+            event.accept()
+            self.quit()
+            return
         event.ignore()
         self._discard_recording = True
         self.stop()  # never keep listening or speaking while hidden
         self.hide()
-        if not self._preferences.tray_explained:
-            self._tray.showMessage(
-                "AARAV is still running", "Click the A icon to open it. Right-click it to quit."
-            )
-            self._preferences.tray_explained = True
-            self._save_preferences()
+
+    def _ask_about_tray(self) -> bool:
+        """The first time only: should closing hide AARAV or quit it?"""
+        box = QMessageBox(self)
+        box.setWindowTitle("Close AARAV")
+        box.setText(
+            "Keep AARAV running in the background?\n\n"
+            "To open it again, start AARAV as usual or click the A icon near the clock. "
+            "Windows may hide the icon behind the ^ arrow. You can change this in Settings."
+        )
+        keep = box.addButton("Keep running", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("Quit", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        self._preferences.keep_in_tray = box.clickedButton() is keep
+        self._preferences.tray_explained = True
+        self._save_preferences()
+        return self._preferences.keep_in_tray
 
     def quit(self) -> None:
         if self._quitting:
@@ -476,6 +493,35 @@ class MainWindow(QMainWindow):
             QApplication.quit()
 
 
+def _server_name() -> str:
+    return f"aarav-app-{getpass.getuser()}"
+
+
+def show_running_app(name: str) -> bool:
+    """Ask an AARAV that is already running to show its window."""
+    socket = QLocalSocket()
+    socket.connectToServer(name)
+    connected = socket.waitForConnected(1000)
+    socket.disconnectFromServer()
+    return connected
+
+
+def listen_for_second_start(name: str, show: Callable[[], None]) -> QLocalServer:
+    """Any connection means "show the window". No data is read from it."""
+    server = QLocalServer()
+    server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
+
+    def connected() -> None:
+        while (socket := server.nextPendingConnection()) is not None:
+            socket.disconnected.connect(socket.deleteLater)
+            socket.disconnectFromServer()
+        show()
+
+    server.newConnection.connect(connected)
+    server.listen(name)
+    return server
+
+
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("AARAV")
@@ -487,7 +533,10 @@ def main() -> int:
         settings.data_dir.mkdir(parents=True, exist_ok=True)
         lock = QLockFile(str(settings.data_dir / "app.lock"))
         if not lock.tryLock(100):
-            QMessageBox.information(None, "AARAV", "AARAV is already open. Look in the tray.")
+            if not show_running_app(_server_name()):
+                QMessageBox.information(
+                    None, "AARAV", "AARAV is already running. Click the A icon near the clock."
+                )
             return 0
         preferences = Preferences.load(settings.data_dir / "preferences.json")
         brain = replace(settings.brain, model=preferences.model or settings.brain.model)
@@ -499,6 +548,7 @@ def main() -> int:
             MemoryManager(database, "default", settings.max_memory_chars),
         )
         window = MainWindow(settings, assistant, preferences)
+        server = listen_for_second_start(_server_name(), window.show_window)  # noqa: F841
         window.show()
         window.check_brain()
         return app.exec()
