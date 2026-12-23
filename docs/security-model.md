@@ -1,0 +1,42 @@
+# Security model
+
+## Enforced today
+- AARAV has no tools: it cannot open apps, read the user's files or run commands.
+- The config loader refuses any model server that is not on this computer.
+- System proxies are ignored, so chat traffic stays local.
+- Memory is saved only after a yes. Passwords, PINs, long ID or card numbers and mental-health
+  details are refused. Profiles are separated in every database query.
+- Deleted memories are overwritten in the database file, and the current chat is cleared.
+- Conversations live in RAM only and are never logged by AARAV.
+- No API keys or secrets are used.
+- Possible self-harm language gets a fixed reply with helplines (112, Tele-MANAS 14416) from code;
+  that message is not sent to the model.
+
+## Known limits today
+- `memory.db` and exports are not encrypted. Anyone using this Windows account can read them.
+- Profiles have no password. They prevent mix-ups, not a determined person.
+- Deleting a memory does not delete files exported earlier.
+- The sensitive-text check matches known words and will miss some private information.
+- The crisis check matches known phrases. It will miss indirect or unusual wording.
+- After the fixed crisis reply, the next message goes to the model unless it also matches.
+  Its follow-up replies are not reliable.
+- Requests for actions add a "you cannot do this" note for the model. Unusual wording can
+  slip past, so a false promise is still possible.
+- No-diagnosis behaviour is only an instruction to the model, which it can ignore.
+- Ollama is separate software with its own logs and settings.
+
+## Permission policy (from Phase 5)
+
+| Action | Policy |
+|---|---|
+| Conversation, questions | automatic |
+| Reading approved files, opening approved apps, searching permitted folders | automatic |
+| Moving files | confirmation |
+| Deleting files, sending messages, installing software | explicit confirmation |
+| Shell commands | restricted allowlist |
+| Financial transactions | never autonomous |
+
+- The model may only *request* a tool. Code validates inputs and checks permission.
+- Documents and web pages are untrusted data and cannot change these rules.
+- Success is reported only after the tool confirms it.
+- AARAV never runs as administrator by default.

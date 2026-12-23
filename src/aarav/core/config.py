@@ -1,0 +1,54 @@
+"""Load and validate settings from the YAML file."""
+
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import urlparse
+
+import yaml
+
+DEFAULT_PATH = Path(__file__).resolve().parents[3] / "config" / "default-settings.yaml"
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+class ConfigError(Exception):
+    """The settings file is missing or has a wrong value."""
+
+
+@dataclass(frozen=True)
+class BrainSettings:
+    base_url: str
+    model: str
+    think: bool | None
+    context_tokens: int
+    gpu_layers: int | None
+    max_reply_tokens: int
+    temperature: float
+    keep_alive: str
+    connect_timeout_s: float
+    read_timeout_s: float
+
+    def __post_init__(self) -> None:
+        # Conversations must never leave this computer by a config mistake.
+        if urlparse(self.base_url).hostname not in LOCAL_HOSTS:
+            raise ConfigError(f"base_url must be on this computer, got: {self.base_url}")
+
+
+@dataclass(frozen=True)
+class Settings:
+    brain: BrainSettings
+    max_history_chars: int
+    max_memory_chars: int
+    data_dir: Path
+
+
+def load_settings(path: Path = DEFAULT_PATH) -> Settings:
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        return Settings(
+            brain=BrainSettings(**data["brain"]),
+            max_history_chars=int(data["conversation"]["max_history_chars"]),
+            max_memory_chars=int(data["memory"]["max_prompt_chars"]),
+            data_dir=Path(data["memory"]["data_dir"]).expanduser(),
+        )
+    except (OSError, yaml.YAMLError, KeyError, TypeError, ValueError) as exc:
+        raise ConfigError(f"Could not read settings from {path}: {exc}") from exc

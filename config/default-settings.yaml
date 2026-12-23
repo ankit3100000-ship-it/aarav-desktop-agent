@@ -1,0 +1,17 @@
+# AARAV settings. Change the model here; no code changes are needed.
+brain:
+  base_url: "http://127.0.0.1:11434"   # local Ollama only
+  model: "gemma3:4b"      # tested alternative: qwen3:4b-instruct
+  think: null             # only for thinking models: true or false
+  context_tokens: 4096    # larger values need more VRAM
+  gpu_layers: 99          # 99 = whole model on the GPU (needs ~3 GB VRAM); null = let Ollama decide
+  max_reply_tokens: 512
+  temperature: 0.5
+  keep_alive: "5m"        # how long the model stays in GPU memory when idle
+  connect_timeout_s: 5
+  read_timeout_s: 180     # the first reply includes loading the model
+conversation:
+  max_history_chars: 2500 # older messages are dropped beyond this; Hindi uses over 1 token per letter
+memory:
+  data_dir: "~/.aarav"    # memory.db lives here, outside the project folder
+  max_prompt_chars: 800   # at most this much saved memory is shown to the model per message

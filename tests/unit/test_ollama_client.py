@@ -1,0 +1,70 @@
+import json
+from dataclasses import replace
+
+import httpx
+import pytest
+
+from aarav.brain.ollama_client import BrainError, OllamaClient
+from aarav.core.config import load_settings
+
+SETTINGS = replace(load_settings().brain, model="test:1b", think=False)
+MESSAGES = [{"role": "user", "content": "hi"}]
+
+
+def client_for(handler):
+    return OllamaClient(SETTINGS, transport=httpx.MockTransport(handler))
+
+
+def ndjson(*chunks):
+    return httpx.Response(200, content="\n".join(json.dumps(c) for c in chunks).encode())
+
+
+def test_reply_is_streamed_and_options_are_sent():
+    sent = {}
+
+    def handler(request):
+        sent.update(json.loads(request.content))
+        return ndjson(
+            {"message": {"content": "नम"}, "done": False},
+            {"message": {"content": "स्ते"}, "done": False},
+            {"message": {"content": ""}, "done": True, "eval_count": 2},
+        )
+
+    client = client_for(handler)
+    assert "".join(client.stream_chat(MESSAGES)) == "नमस्ते"
+    assert sent["model"] == "test:1b" and sent["think"] is False
+    assert client.last_stats["eval_count"] == 2
+
+
+def raise_error(exc_type):
+    def handler(request):
+        raise exc_type("boom", request=request)
+
+    return handler
+
+
+@pytest.mark.parametrize(
+    ("handler", "message"),
+    [
+        (raise_error(httpx.ConnectError), "Lost the connection"),
+        (raise_error(httpx.ReadTimeout), "too long"),
+        (lambda r: httpx.Response(404, json={"error": "model not found"}), "model not found"),
+        (lambda r: httpx.Response(500, content=b"oops"), "HTTP 500"),
+        (lambda r: ndjson({"error": "out of memory"}), "out of memory"),
+        (lambda r: ndjson({"message": {"content": "half"}, "done": False}), "cut off"),
+        (lambda r: ndjson({"message": {"content": ""}, "done": True}), "empty"),
+        (lambda r: httpx.Response(200, content=b"not json"), "unreadable"),
+    ],
+)
+def test_failures_become_clear_errors(handler, message):
+    with pytest.raises(BrainError, match=message):
+        list(client_for(handler).stream_chat(MESSAGES))
+
+
+def test_ready_check():
+    ok = client_for(lambda r: httpx.Response(200, json={"models": [{"name": "test:1b"}]}))
+    ok.check_ready()
+    with pytest.raises(BrainError, match="ollama pull test:1b"):
+        client_for(lambda r: httpx.Response(200, json={"models": []})).check_ready()
+    with pytest.raises(BrainError, match="not running"):
+        client_for(raise_error(httpx.ConnectError)).check_ready()
