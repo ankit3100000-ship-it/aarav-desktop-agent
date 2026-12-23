@@ -1,7 +1,15 @@
 # Security model
 
 ## Enforced today
-- AARAV has no tools: it cannot open apps, read the user's files or run commands.
+- AARAV can only open the apps and search the folders listed in the settings file: today Chrome,
+  WhatsApp, Downloads and Documents. He cannot run commands, delete, move or send anything.
+- Fixed rules in code recognise these requests. The AI model cannot start any of them.
+- He sees file names and dates, never what is inside a file. File names are shown to
+  the user but not given to the model, because a name could contain instructions.
+- Only documents, pictures, videos and music are opened. Programs, scripts, shortcuts and web pages
+  are refused, and the file must still be inside an approved folder at that moment.
+- "Khol diya" is said only when Windows accepted the request. It does not prove what the app did next.
+- With hands-free on, a voice from a TV could open Chrome or WhatsApp, or show file names on screen.
 - The config loader refuses any model server that is not on this computer.
 - System proxies are ignored, so chat traffic stays local.
 - Memory is saved only after a yes. Passwords, PINs, long ID or card numbers and mental-health

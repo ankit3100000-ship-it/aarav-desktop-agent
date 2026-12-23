@@ -28,13 +28,19 @@ def test_short_spoken_english_gets_an_english_reply():
     assert "in English," in reply_hint("Hello", spoken=True)
 
 
-@pytest.mark.parametrize(
-    ("scores", "expected"),
-    [([("ur", 0.6), ("hi", 0.3), ("en", 0.05)], "hi"), ([("cy", 0.5), ("en", 0.3)], "en")],
-)
-def test_only_hindi_or_english_is_used(scores, expected):
-    info = SimpleNamespace(all_language_probs=scores)
-    assert speech_input._hindi_or_english(info) == expected
+@pytest.mark.parametrize(("heard", "used"), [("ur", "hi"), ("de", "hi"), ("hi", "hi"), ("en", "en")])
+def test_only_hindi_or_english_is_used_with_matching_examples(heard, used):
+    calls = []
+
+    def transcribe(_audio, **options):
+        calls.append(options)
+        return [SimpleNamespace(text=" ok ")], SimpleNamespace(language=heard)
+
+    transcriber = object.__new__(speech_input.Transcriber)
+    transcriber._model = SimpleNamespace(transcribe=transcribe)
+    assert transcriber.transcribe(np.zeros(16000, np.float32)) == "ok"
+    assert calls[-1]["language"] == used
+    assert calls[-1]["initial_prompt"] == speech_input.EXAMPLES[used]
 
 
 def test_recording_is_limited_and_closes_the_microphone(monkeypatch):

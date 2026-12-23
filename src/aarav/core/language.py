@@ -16,6 +16,19 @@ _HINGLISH = set(
 )
 
 
+_HINGLISH_COMMAND = re.compile(
+    r"\b(?:khol\w*|dh(?:oo|u)n?dh?\w*|khoj\w*|chala|karo|kar|mein|pehli|dusri|doosri|teesri|wali)\b"
+)
+
+
+def language_of(text: str, spoken: bool = False) -> str:
+    """"hindi", "hinglish" or "english", for replies that are written in code."""
+    hint = reply_hint(text, spoken) or ""
+    if hint != _HINDI_ONLY and _HINGLISH_COMMAND.search(text.lower()):  # "Chrome kholo" is short
+        return "hindi" if spoken else "hinglish"
+    return "hindi" if hint == _HINDI_ONLY else "hinglish" if "Hinglish" in hint else "english"
+
+
 def reply_hint(text: str, spoken: bool = False) -> str | None:
     """A short instruction for the model, or None when the text is too short to tell.
 

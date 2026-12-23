@@ -15,6 +15,17 @@ conversation:
 memory:
   data_dir: "~/.aarav"    # memory.db lives here, outside the project folder
   max_prompt_chars: 800   # at most this much saved memory is shown to the model per message
+tools:                    # AARAV can open and search only what is listed here
+  apps:
+    Chrome:
+      open: "chrome.exe"
+      also_called: ["google chrome", "crome", "krom", "क्रोम", "क्रुम", "क्रूम", "गूगल क्रोम", "क्रोम ब्राउजर"]
+    WhatsApp:
+      open: 'shell:AppsFolder\5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App'
+      also_called: ["whats app", "whatsup", "watsapp", "व्हाट्सएप", "व्हाट्सऐप", "व्हाट्सअप", "वाट्सएप", "वाट्सऐप", "वाट्सअप", "वॉट्सऐप", "वॉट्सएप", "वॉट्सअप", "व्हॉट्सऐप", "व्हाट्सैप"]
+  folders:                # "windows:" asks Windows where the folder is; a normal path also works
+    Downloads: "windows:Downloads"
+    Documents: "windows:Documents"
 voice:
   voice_file: "hi/hi_IN/pratham/medium/hi_IN-pratham-medium.onnx"
   speed: 1.0              # 1.2 = faster speech, 0.8 = slower

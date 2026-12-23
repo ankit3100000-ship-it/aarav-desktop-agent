@@ -90,11 +90,20 @@ was right 48 times out of 48. It still sometimes mentions a note that is not nee
 - Not done: hair, ears and tail do not swing by themselves. The small rectangle around him also takes
   mouse clicks.
 
+## Apps and files (Phase 5, first part)
+- `tools/requests.py` turns a sentence into a request, or says it is ordinary chat.
+- `tools/desktop_tools.py` checks the owner's list, does it, and holds every sentence AARAV says about
+  it. `Assistant.prepare` calls both after the crisis check and before the model.
+- `gemma3:4b` does not support tool calling, and fixed rules are safer. The price: unusual wording is
+  not understood, and AARAV then says how to ask.
+- Whisper gets a few example commands first. Without them it heard "क्रोम खोलो" as "Grumkohler". With
+  a synthetic Hindi voice 48 of 54 spoken commands were understood.
+
 ## Planned modules
 
 | Module | Phase | Technology to evaluate |
 |---|---|---|
-| Tools and permissions | 5 | explicit tool registry |
+| Moving files, with a question each time | 5 | more functions in `tools/` |
 | AARAV MIND | 6 | local retrieval, separate consented storage |
 | Research | 7 | local embeddings, document parsers |
 

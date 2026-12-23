@@ -35,6 +35,7 @@ from aarav.core.personality import SYSTEM_PROMPT
 from aarav.core.preferences import Preferences
 from aarav.memory.database import MemoryDatabase
 from aarav.memory.memory_manager import MemoryManager
+from aarav.tools.desktop_tools import DesktopTools
 from aarav.ui import avatar_file
 from aarav.ui.character import Character, Mood
 from aarav.ui.dialogs import MemoryDialog, SettingsDialog, confirm_and_save
@@ -341,7 +342,7 @@ class MainWindow(QMainWindow):
     def _caption(self, text: str) -> None:
         """The chat window shows every message, so he needs a speech bubble only without it."""
         if self._companion is not None and not self.isVisible():
-            self._companion.say(text)
+            self._companion.say(text, max(8, len(text) / 12))
 
     def _set_mood(self, mood: Mood) -> None:
         self._character.set_mood(mood)
@@ -505,7 +506,7 @@ class MainWindow(QMainWindow):
         if turn.fixed_reply:
             self._bubble(turn.fixed_reply, "aarav")
             self._assistant.finish(turn, turn.fixed_reply)
-            self._say(turn.fixed_reply, spoken)
+            self._say(turn.aloud or turn.fixed_reply, spoken)
         elif turn.to_remember:
             self._ask_to_save(turn.to_remember)
         else:
@@ -865,6 +866,7 @@ def main() -> int:
             client,
             Conversation(SYSTEM_PROMPT, settings.max_history_chars),
             MemoryManager(database, "default", settings.max_memory_chars),
+            DesktopTools(settings.apps, settings.folders),
         )
         window = MainWindow(settings, assistant, preferences)
         server = listen_for_second_start(_server_name(), window.show_window)  # noqa: F841

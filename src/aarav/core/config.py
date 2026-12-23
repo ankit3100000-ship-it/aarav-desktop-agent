@@ -6,6 +6,8 @@ from urllib.parse import urlparse
 
 import yaml
 
+from aarav.tools.desktop_tools import App, folder_path
+
 DEFAULT_PATH = Path(__file__).resolve().parents[3] / "config" / "default-settings.yaml"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
@@ -48,6 +50,8 @@ class Settings:
     max_memory_chars: int
     data_dir: Path
     voice: VoiceSettings
+    apps: dict[str, App]
+    folders: dict[str, Path]
 
 
 def load_settings(path: Path = DEFAULT_PATH) -> Settings:
@@ -59,6 +63,11 @@ def load_settings(path: Path = DEFAULT_PATH) -> Settings:
             max_memory_chars=int(data["memory"]["max_prompt_chars"]),
             data_dir=Path(data["memory"]["data_dir"]).expanduser(),
             voice=VoiceSettings(**data["voice"]),
+            apps={
+                name: App(str(app["open"]), tuple(app.get("also_called", ())))
+                for name, app in data["tools"]["apps"].items()
+            },
+            folders={name: folder_path(str(p)) for name, p in data["tools"]["folders"].items()},
         )
-    except (OSError, yaml.YAMLError, KeyError, TypeError, ValueError) as exc:
+    except (OSError, yaml.YAMLError, KeyError, TypeError, ValueError, AttributeError) as exc:
         raise ConfigError(f"Could not read settings from {path}: {exc}") from exc

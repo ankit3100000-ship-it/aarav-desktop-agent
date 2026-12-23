@@ -11,6 +11,7 @@ from aarav.core.personality import SYSTEM_PROMPT
 from aarav.core.session import ChatSession
 from aarav.memory.database import MemoryDatabase
 from aarav.memory.memory_manager import MemoryManager
+from aarav.tools.desktop_tools import DesktopTools
 
 
 def main() -> int:
@@ -36,7 +37,7 @@ def main() -> int:
 
             return VoiceManager(settings.voice, settings.data_dir / "models")
 
-        assistant = Assistant(client, conversation, memory)
+        assistant = Assistant(client, conversation, memory, DesktopTools(settings.apps, settings.folders))
         ChatSession(assistant, settings.data_dir, load_voice).run()
         return 0
     except (ConfigError, BrainError) as exc:

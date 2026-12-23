@@ -3,7 +3,8 @@
 Your AI. Your Computer. Your Control. A local-first personal AI companion for Windows 11.
 
 **Status:** Phases 1 to 4 are built: local chat with `gemma3:4b`, approved memory, push-to-talk
-voice, and a desktop window with tray icon. AARAV cannot control the computer yet.
+voice, and a desktop window with tray icon. He can also open approved apps and find files (first part
+of Phase 5).
 
 ## Run
 Needs [Ollama](https://ollama.com) and [uv](https://docs.astral.sh/uv/).
@@ -23,6 +24,9 @@ uv run aarav-app
 the clock and choose *Change 3D character...*. He walks on the desktop without a window. Click the
 sign above him to open or close the microphone, click him to stop his speech, drag him to move him,
 and right-click him for Chat, Memory, Settings and Quit.
+
+**Apps and files:** say or type "Chrome kholo", "Downloads mein resume dhoondo", then "pehli wali
+kholo". Only the apps and folders listed under `tools` in `config/default-settings.yaml` work.
 
 **Window:** the AARAV character shows when he is listening, thinking or speaking. Press Talk, speak, then press Done. Stop or Esc interrupts thinking and speaking.
 Closing the window keeps AARAV in the tray; right-click the A icon to quit, or change this in

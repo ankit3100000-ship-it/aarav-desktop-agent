@@ -1,6 +1,6 @@
 """Spot requests AARAV cannot fulfil yet, so the model does not promise or invent them.
 
-Remove an entry when a real tool for it exists (Phase 5).
+Requests that a tool understands (tools/requests.py) never get here.
 """
 
 import re
@@ -46,6 +46,12 @@ _CLOCK = re.compile(
 )
 
 
+_NEARLY_A_COMMAND = re.compile(
+    r"(?=.*(?:\bopen\b|\bfind\b|khol|dh(?:oo|u)n?dh?|खोल|ढू))"
+    r"(?=.*(?:chrome|whatsapp|\bfile|download|document|क्रोम|फ़ाइल|फाइल))"
+)
+
+
 def limit_hint(text: str, now: datetime | None = None) -> str | None:
     lowered = text.lower().replace("’", "'").strip()
     if _CLOCK.search(lowered):
@@ -54,6 +60,12 @@ def limit_hint(text: str, now: datetime | None = None) -> str | None:
         return (
             "You have no internet, so you do not know this. Say that you do not know it and "
             "suggest where the user can check. Do not describe, guess or invent any of it."
+        )
+    if _REQUESTS.search(lowered) and _NEARLY_A_COMMAND.search(lowered):
+        return (
+            "This was not understood as a command, so nothing was opened or searched. Say that, and "
+            "tell the user to say it in short words, like 'Chrome kholo' or 'Downloads mein resume "
+            "dhoondo'. Do not promise it."
         )
     if _REQUESTS.search(lowered):
         return (
@@ -67,7 +79,7 @@ def limit_hint(text: str, now: datetime | None = None) -> str | None:
 _PROMISES = re.compile(
     "|".join(
         [
-            r"\bi(?:'ll| will| can) (?:remind|wake|call|message|text|email|open|send|set)\b",
+            r"\bi(?:'ll| will| can) (?:remind|wake|call|message|text|email|open(?! approved)|send|set)\b",
             r"\bi(?:'ve| have) (?:set|sent|opened|scheduled|deleted)\b",
             r"\b(?:yaad|yad) dila(?:unga|oonga| dunga| doonga| deta hoon| sakta hoon)\b",
             r"\b(?:jaga|utha|khol|bhej|laga|set kar|delete kar) (?:dunga|doonga|deta hoon|diya hai)\b",

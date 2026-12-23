@@ -17,6 +17,7 @@ from aarav.core.conversation import Conversation
 from aarav.core.preferences import Preferences
 from aarav.memory.database import MemoryDatabase
 from aarav.memory.memory_manager import MemoryManager
+from aarav.tools.desktop_tools import DesktopTools
 from aarav.ui import desktop
 from aarav.ui.character import Mood
 from aarav.ui.desktop import MainWindow
@@ -449,7 +450,7 @@ class FakeCompanion(QObject):
     def set_roaming(self, on):
         self.roaming = on
 
-    def say(self, text):
+    def say(self, text, seconds=8):
         self.said.append(text)
 
 
@@ -539,3 +540,13 @@ def test_changing_the_character(window, companion, tmp_path):
     (tmp_path / "bad.vrm").write_bytes(b"nonsense" * 5)
     window._use_character(tmp_path / "bad.vrm")
     assert window._companion is kept and "not a VRM" in kept.said[-1]
+
+
+def test_finding_a_file_shows_the_names_but_does_not_read_them_aloud(window, companion, tmp_path):
+    (tmp_path / "resume 2026.pdf").write_text("x")
+    window._assistant._tools = DesktopTools({}, {"Downloads": tmp_path}, lambda _: None)
+    window.send("Downloads mein resume dhoondo", spoken=True)
+    wait(lambda: not window.busy)
+    assert "resume 2026.pdf" in companion.said[-1] and "resume 2026.pdf" in shown(window)
+    assert len(window._voice.spoken) == 1 and "2026" not in window._voice.spoken[0]
+    assert window._assistant.client.seen == []

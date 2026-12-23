@@ -21,7 +21,7 @@ SIGN_HEIGHT = 24
 FALL_SPEED = 1600  # pixels a second, after he is dropped
 FRAME = 33  # milliseconds between pictures while he moves
 CALM_FRAME = 50  # and while he only breathes
-LONGEST = 230  # letters in the speech bubble
+LONGEST = 420  # letters in the speech bubble
 BUBBLE_WIDTH = 270
 
 
@@ -57,7 +57,7 @@ class SpeechBubble(QLabel):
         super().paintEvent(event)
 
     def say(self, text: str, seconds: float) -> None:
-        text = " ".join(text.split())
+        text = "\n".join(" ".join(line.split()) for line in text.strip().splitlines())
         if len(text) > LONGEST:
             text = "... " + text[-LONGEST:].split(" ", 1)[-1]
         self.setText(text)

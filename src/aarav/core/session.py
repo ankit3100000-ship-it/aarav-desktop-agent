@@ -115,7 +115,7 @@ class ChatSession:
         if turn.fixed_reply:
             print(f"AARAV: {turn.fixed_reply}")
             self._assistant.finish(turn, turn.fixed_reply)
-            self._say(turn.fixed_reply)
+            self._say(turn.aloud or turn.fixed_reply)
         elif turn.to_remember:
             try:
                 self._remember(turn.to_remember)

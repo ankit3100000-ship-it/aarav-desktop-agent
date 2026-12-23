@@ -11,6 +11,11 @@ import sounddevice as sd
 from faster_whisper import WhisperModel
 
 SAMPLE_RATE = 16_000  # what Whisper expects
+# Words that may come. Without them Whisper hears "क्रोम खोलो" as "Grumkohler".
+EXAMPLES = {
+    "hi": "क्रोम खोलो। व्हाट्सऐप खोल दो। डाउनलोड्स में रिज्यूमे ढूंढो। पहली वाली खोलो।",
+    "en": "Open Chrome. Open WhatsApp. Find my resume in Downloads. Open the first one.",
+}
 
 
 def record(wait_for_stop: Callable[[], object], max_seconds: float) -> np.ndarray:
@@ -74,9 +79,13 @@ class Transcriber:
             return self._hindi_or_english_text(audio)
 
     def _hindi_or_english_text(self, audio: np.ndarray) -> str:
-        text, info = self._run(audio, vad_filter=True)
-        if info.language not in ("hi", "en"):
-            text, _ = self._run(audio, vad_filter=True, language=_hindi_or_english(info))
+        # Only the language is needed here; Whisper writes no text until it is asked for it.
+        _, info = self._model.transcribe(audio, vad_filter=True)
+        # Short Hindi is often taken for Urdu, German or Italian; English is recognised well.
+        language = "en" if info.language == "en" else "hi"
+        text, _ = self._run(
+            audio, vad_filter=True, language=language, initial_prompt=EXAMPLES[language]
+        )
         return text
 
 
@@ -85,10 +94,3 @@ def _load_graphics_libraries() -> None:
     folder = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Ollama/lib/ollama/cuda_v12"
     for name in ("cublasLt64_12.dll", "cublas64_12.dll"):
         ctypes.WinDLL(str(folder / name))
-
-
-def _hindi_or_english(info: object) -> str:
-    """Spoken Hindi is often detected as Urdu, which would give Urdu script."""
-    scores = dict(getattr(info, "all_language_probs", None) or [])
-    hindi = scores.get("hi", 0) + scores.get("ur", 0)
-    return "hi" if hindi >= scores.get("en", 0) else "en"
