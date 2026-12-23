@@ -110,6 +110,12 @@ was right 48 times out of 48. It still sometimes mentions a note that is not nee
 Couplets by poets who died long ago are stored in code, because `gemma3:4b` writes poor verse. The
 rules for starting and stopping are code too. The model only gets a note about the tone.
 
+## Alarms and reminders
+`tools/spoken_time.py` finds the time, `tools/reminders.py` keeps the list in `~/.aarav/reminders.json`
+and the window's timer looks every 2 seconds. A ring is sound, words, then a pause with the microphone
+open, up to 12 times. More than 5 minutes late is only reported. Whisper hears sentences about time a
+second time, with time words as examples; `repair()` fixes its usual spelling mistakes.
+
 ## Planned modules
 
 | Module | Phase | Technology to evaluate |

@@ -82,3 +82,16 @@ def test_speech_stops_when_interrupted(monkeypatch):
 def test_missing_models_are_explained(tmp_path):
     with pytest.raises(VoiceError, match="download_voice_models"):
         VoiceManager(load_settings().voice, tmp_path)
+
+
+def test_a_sentence_about_time_is_heard_again_with_time_words():
+    calls = []
+
+    def transcribe(_audio, **options):
+        calls.append(options)
+        return [SimpleNamespace(text="सुबह साथ बजे")], SimpleNamespace(language="hi", language_probability=1)
+
+    transcriber = object.__new__(speech_input.Transcriber)
+    transcriber._model = SimpleNamespace(transcribe=transcribe)
+    transcriber.transcribe(np.zeros(16000, np.float32))
+    assert [c.get("initial_prompt") for c in calls[1:]] == [speech_input.EXAMPLES["hi"], speech_input.TIME_EXAMPLES]

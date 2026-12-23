@@ -311,14 +311,15 @@ class Words:
         return self._done(
             "(Told the user what AARAV can do.)",
             "I can chat, tell Urdu poetry, remember things you approve, open the apps on this laptop, "
-            "and find and open your files. I cannot delete or move files, send messages, set alarms "
-            "or search the internet.",
+            "find and open your files, and set alarms and reminders in the desktop app. I cannot delete or "
+            "move files, send messages or search the internet.",
             "Main baat kar sakta hoon, shayari suna sakta hoon, aapki ijazat se baatein yaad rakh "
-            "sakta hoon, laptop ki apps khol sakta hoon, aur aapki files dhoondh kar khol sakta hoon. "
-            "File delete ya move karna, message bhejna, alarm lagana aur internet par dhoondhna abhi nahi.",
+            "sakta hoon, laptop ki apps khol sakta hoon, aapki files dhoondh kar khol sakta hoon, aur "
+            "desktop app mein alarm aur reminder laga sakta hoon. File delete ya move karna, message "
+            "bhejna aur internet par dhoondhna abhi nahi.",
             "मैं बात कर सकता हूँ, शायरी सुना सकता हूँ, आपकी इजाज़त से बातें याद रख सकता हूँ, लैपटॉप की ऐप "
-            "खोल सकता हूँ, और आपकी फ़ाइलें ढूंढकर खोल सकता हूँ। फ़ाइल डिलीट या मूव करना, मैसेज भेजना, "
-            "अलार्म लगाना और इंटरनेट पर ढूंढना अभी नहीं।",
+            "खोल सकता हूँ, आपकी फ़ाइलें ढूंढकर खोल सकता हूँ, और डेस्कटॉप ऐप में अलार्म और रिमाइंडर "
+            "लगा सकता हूँ। फ़ाइल डिलीट या मूव करना, मैसेज भेजना और इंटरनेट पर ढूंढना अभी नहीं।",
         )
 
     def opened(self, what: str, more_was_asked: bool = False) -> Done:

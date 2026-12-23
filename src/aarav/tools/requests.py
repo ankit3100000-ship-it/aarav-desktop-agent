@@ -70,7 +70,7 @@ _NOT_A_REQUEST = set(
     "raha rahi rahe tha thi gaya gayi khola khula kholte khulta bhool opened "
     "मत नहीं न कैसे क्यों कब रहा रही रहे था थी गया गई गयी खोला खुला खोलते खुलता भूल".split()
 )
-_ORDINALS = _table({
+ORDINALS = _table({
     1: "1 one first 1st pehli pehla pahli pahla ek पहली पहला पहले तहली एक १",
     2: "2 two second 2nd doosri dusri doosra dusra दूसरी दूसरा दुसरी तुस्री तुस्ली दूसली २",
     3: "3 three third 3rd teesri tisri teesra teen तीसरी तीसरा तीन ३",
@@ -143,9 +143,9 @@ def understand(text: str, apps: Mapping[str, Sequence[str]]) -> Request | None:
     finding = any(_FIND.match(w) for w in rest)
     wanting = any(w in _WANT for w in rest)
     kinds = frozenset(_KIND[w] for w in rest if w in _KIND)
-    numbers = [_ORDINALS[w] for w in rest if w in _ORDINALS]
+    numbers = [ORDINALS[w] for w in rest if w in ORDINALS]
     this = any(w in _THIS for w in rest)
-    known = (_SMALL, _WANT, _KIND, _FILE, _ORDINALS, _THIS, _FOLDER)
+    known = (_SMALL, _WANT, _KIND, _FILE, ORDINALS, _THIS, _FOLDER)
     other = [
         w for w in rest
         if not any(w in group for group in known) and not _OPEN.match(w) and not _FIND.match(w)

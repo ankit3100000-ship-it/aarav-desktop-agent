@@ -2,6 +2,7 @@
 
 import ctypes
 import os
+import re
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -17,6 +18,13 @@ EXAMPLES = {
     "क्रोम खोलो। व्हाट्सऐप खोल दो। डाउनलोड्स में रिज्यूमे ढूंढो। फाइल खोलो। पहली वाली खोलो।",
     "en": "Open YouTube. Open Calculator. Open Notepad. Open Chrome. Open WhatsApp. Find my resume in Downloads. Open the first one.",
 }
+
+# All examples together are too long for Whisper, so sentences about time are heard a second time.
+TIME_EXAMPLES = (
+    "कल सुबह छह बजे का अलार्म लगा दो। मुझे सात बजे जगा देना। दस मिनट बाद याद दिलाना। आधे घंटे बाद उठा देना। "
+    "शाम पाँच बजे दवाई की याद दिलाना। रात नौ बजे, साढ़े आठ बजे।"
+)
+_ABOUT_TIME = re.compile(r"लार्|अलार|बज[ेीई]|मिन|[घगख][ंन][टत]|जगा|उठा|दिला")
 
 
 def record(wait_for_stop: Callable[[], object], max_seconds: float) -> np.ndarray:
@@ -89,6 +97,10 @@ class Transcriber:
         text, _ = self._run(
             audio, vad_filter=True, language=language, initial_prompt=EXAMPLES[language]
         )
+        if language == "hi" and _ABOUT_TIME.search(text):
+            text, _ = self._run(
+                audio, vad_filter=True, language=language, initial_prompt=TIME_EXAMPLES
+            )
         return text
 
 

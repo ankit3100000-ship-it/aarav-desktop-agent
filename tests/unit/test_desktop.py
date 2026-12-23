@@ -1,6 +1,7 @@
 import os
 import threading
 import time
+from datetime import datetime
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -18,6 +19,7 @@ from aarav.core.preferences import Preferences
 from aarav.memory.database import MemoryDatabase
 from aarav.memory.memory_manager import MemoryManager
 from aarav.tools.desktop_tools import DesktopTools
+from aarav.tools.reminders import Reminder, Reminders
 from aarav.ui import desktop
 from aarav.ui.character import Mood
 from aarav.ui.desktop import MainWindow
@@ -106,6 +108,13 @@ def wait(condition, seconds=5):
             return
         time.sleep(0.005)
     raise AssertionError("timed out")
+
+
+def pause(milliseconds):
+    end = time.monotonic() + milliseconds / 1000
+    while time.monotonic() < end:
+        QApplication.processEvents()
+        time.sleep(0.005)
 
 
 def shown(w):
@@ -575,3 +584,42 @@ def test_he_does_not_ask_when_flirting_is_switched_off(window, companion):
     assert "ladki" not in companion.said[-1] and "right-click" in companion.said[-1]
     window.send("ladki", spoken=False)
     assert not window._assistant.charm.on
+
+
+@pytest.fixture
+def alarm(window, companion, monkeypatch, tmp_path):
+    rings = []
+    monkeypatch.setattr(desktop, "_play_ring", lambda stop: rings.append(1))
+    monkeypatch.setattr(desktop, "PAUSE", 20)
+    reminders = Reminders(tmp_path / "r.json")
+    window._assistant.reminders = reminders
+    reminders._items = [Reminder(datetime.now(), "paani", True)]
+    return rings
+
+
+def test_an_alarm_rings_again_until_band_karo(window, companion, alarm):
+    window._check_reminders()
+    wait(lambda: len(alarm) >= 3)
+    assert "paani" in companion.said[-1] and "पानी" not in shown(window)
+    wait(lambda: not window.busy)
+    window.send("band karo", spoken=False)
+    assert "band kar diya" in shown(window)
+    count = len(alarm)
+    pause(150)
+    assert len(alarm) == count and window._assistant.reminders.ringing is None
+
+
+def test_a_click_stops_the_alarm(window, companion, alarm):
+    window._check_reminders()
+    wait(lambda: alarm)
+    companion.clicked.emit()
+    count = len(alarm)
+    pause(150)
+    assert len(alarm) <= count + 1 and window._assistant.reminders.ringing is None
+
+
+def test_an_alarm_gives_up_in_the_end(window, companion, alarm, monkeypatch):
+    monkeypatch.setattr(desktop, "ALARM_ROUNDS", 2)
+    window._check_reminders()
+    wait(lambda: window._assistant.reminders.ringing is None)
+    assert len(alarm) == 2

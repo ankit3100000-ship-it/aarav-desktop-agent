@@ -3,6 +3,7 @@
 import getpass
 import sys
 import threading
+import winsound
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -36,6 +37,7 @@ from aarav.core.preferences import Preferences
 from aarav.memory.database import MemoryDatabase
 from aarav.memory.memory_manager import MemoryManager
 from aarav.tools.desktop_tools import DesktopTools
+from aarav.tools.reminders import Reminder, Reminders
 from aarav.ui import avatar_file
 from aarav.ui.character import Character, Mood
 from aarav.ui.dialogs import MemoryDialog, SettingsDialog, confirm_and_save
@@ -43,6 +45,10 @@ from aarav.ui.style import STYLE, app_icon, avatar
 from aarav.ui.worker import Worker
 
 READY = "Ready. Running only on this laptop."
+RING_SOUND = Path("C:/Windows/Media/Alarm01.wav")
+RING_SECONDS = 6
+ALARM_ROUNDS, REMINDER_ROUNDS = 12, 2
+PAUSE = 9_000  # milliseconds between two rounds, so that he can hear "band karo"
 
 
 class Bubble(QLabel):
@@ -86,6 +92,11 @@ class MainWindow(QMainWindow):
         self._quitting = False
         self._build_tray()
         self._build()
+        self._rounds_left = 0
+        self._clock = QTimer(self)
+        self._clock.timeout.connect(self._check_reminders)
+        if assistant.reminders:
+            self._clock.start(2000)
         self._note("Namaste! Type a message, or press Talk and speak in Hindi or English.")
 
     # ---------- layout ----------
@@ -502,6 +513,59 @@ class MainWindow(QMainWindow):
 
     def stop(self) -> None:
         self._stop.set()
+        if self._assistant.reminders:
+            self._assistant.reminders.ringing = None
+
+    # ---------- alarms and reminders ----------
+
+    def _check_reminders(self) -> None:
+        if self.busy or self._quitting:
+            return
+        due = self._assistant.reminders.due()
+        if not due:
+            return
+        item, missed = due
+        if missed:
+            text = self._assistant.reminders.missed(item, "hinglish")
+            self._bubble(text, "aarav")
+            self._tray.showMessage("AARAV", text)
+            return
+        text = self._assistant.reminders.announcement(item, "hinglish")
+        self._bubble(text, "aarav")
+        self._tray.showMessage("AARAV", text)
+        self._rounds_left = ALARM_ROUNDS if item.alarm else REMINDER_ROUNDS
+        self._ring(item)
+
+    def _ring(self, item: Reminder) -> None:
+        """Sound, then the words, then a pause for an answer. Again until the user reacts."""
+        reminders = self._assistant.reminders
+        if reminders.ringing is not item or self._quitting:
+            return
+        if self.busy:  # perhaps he is just understanding "band karo"
+            QTimer.singleShot(1000, lambda: self._ring(item))
+            return
+        if self._rounds_left <= 0:
+            reminders.ringing = None
+            return
+        self._rounds_left -= 1
+        self._caption(
+            f"{reminders.announcement(item, 'hinglish')}\n(Rokne ke liye 'band karo' boliye ya mujh par click kijiye.)"
+        )
+        spoken = reminders.announcement(item, "hindi")
+
+        def work(worker: Worker) -> None:
+            _play_ring(self._stop)
+            if not self._stop.is_set():
+                self._get_voice().say_until(spoken, self._stop.is_set, worker.loudness.emit)
+
+        def again(_: object = None) -> None:
+            QTimer.singleShot(PAUSE, lambda: self._ring(item))
+
+        def failed(error: str) -> None:
+            self._problem(error)
+            again()
+
+        self._start("Ringing. Say 'band karo' or press Stop.", work, again, failed)
 
     # ---------- chatting ----------
 
@@ -668,7 +732,8 @@ class MainWindow(QMainWindow):
         self._problem(f"{error} Hands-free is now off.")
 
     def _character_clicked(self) -> None:
-        if self.busy and not self._recording:
+        ringing = self._assistant.reminders and self._assistant.reminders.ringing
+        if (self.busy or ringing) and not self._recording:
             self.stop()
 
     def _mic_clicked(self) -> None:
@@ -828,6 +893,18 @@ class MainWindow(QMainWindow):
             QApplication.quit()
 
 
+def _play_ring(stop: threading.Event) -> None:
+    """Runs in a worker, so waiting here does not freeze the window."""
+    flags = winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP | winsound.SND_NODEFAULT
+    try:
+        winsound.PlaySound(str(RING_SOUND), flags)
+        stop.wait(RING_SECONDS)
+    except RuntimeError:  # no sound device, or no such file: the words still come
+        pass
+    finally:
+        winsound.PlaySound(None, 0)
+
+
 def _server_name() -> str:
     return f"aarav-app-{getpass.getuser()}"
 
@@ -882,6 +959,7 @@ def main() -> int:
             Conversation(SYSTEM_PROMPT, settings.max_history_chars),
             MemoryManager(database, "default", settings.max_memory_chars),
             DesktopTools.from_settings(settings),
+            Reminders(settings.data_dir / "reminders.json"),
         )
         window = MainWindow(settings, assistant, preferences)
         server = listen_for_second_start(_server_name(), window.show_window)  # noqa: F841

@@ -31,6 +31,12 @@ if there is only one. The speech bubble shows what he heard. Any app from the St
 files are found on the whole laptop. What must stay closed is under `tools` in
 `config/default-settings.yaml`.
 
+**Alarms and reminders (desktop app):** "kal subah 6 baje jaga dena", "10 minute baad paani yaad
+dilana", "roz subah 6 baje alarm lagao", "mere alarm dikhao", "sab alarm hata do". Stop with "band
+karo" or a click on him. They ring only while AARAV runs and the laptop is awake.
+
+**Desktop icon:** `scripts/make_desktop_icon.ps1` creates it.
+
 **Poetry and light flirting:** "shayari sunao" gives a classical couplet. At the start he asks
 "Aap ladki hain ya ladka?" and to be told if you are under 18. "Ladki" switches light flirting on;
 "band karo" or an age under 18 ends it. If a woman starts talking later, he offers it once. Right-click > "Light flirting" switches it off.

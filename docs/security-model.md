@@ -16,6 +16,8 @@
   are refused, and the file must still be inside an approved folder at that moment.
 - "Khol diya" is said only when Windows accepted the request. It does not prove what the app did next.
 - With hands-free on, a voice from a TV could open an app, or show file names on screen.
+- Reminder texts are stored unencrypted in the user's folder, only when the user asks for a reminder,
+  also in a private chat.
 - The config loader refuses any model server that is not on this computer.
 - System proxies are ignored, so chat traffic stays local.
 - Memory is saved only after a yes. Passwords, PINs, long ID or card numbers and mental-health

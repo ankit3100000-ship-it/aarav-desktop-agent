@@ -16,6 +16,7 @@ from aarav.memory.memory_manager import MemoryManager
 from aarav.mind.charm import Charm
 from aarav.mind.safety import crisis_reply
 from aarav.tools.desktop_tools import DesktopTools, Words
+from aarav.tools.reminders import Reminders
 
 _ASKS_TO_REMEMBER = re.compile(
     r"^(?:please |aarav,? )*(?:(?:ye |yeh )?yaad (?:rakhna|rakho|rakhiye|rakhiyega|rakh lo|rakh lena)"
@@ -41,11 +42,13 @@ class Assistant:
         conversation: Conversation,
         memory: MemoryManager,
         tools: DesktopTools | None = None,
+        reminders: Reminders | None = None,
     ) -> None:
         self.client = client
         self.memory = memory
         self._chat = conversation
         self._tools = tools
+        self.reminders = reminders  # only where something can ring: the desktop window
         self.private = False
         self.charm = Charm()
         self._language = "english"
@@ -57,6 +60,9 @@ class Assistant:
         if match := _ASKS_TO_REMEMBER.match(text):
             return Turn(text, [], to_remember=match["fact"])
         self._language = language = language_of(text, spoken)
+        # Before the flirting rules: "alarm band karo" must not be taken for "stop flirting".
+        if self.reminders and (fixed := self.reminders.answer(text, language)):
+            return Turn(text, [], fixed_reply=fixed)
         if fixed := self.charm.answer(text, language):
             return Turn(text, [], fixed_reply=fixed)
         request = self._tools.understand(text) if self._tools else None
