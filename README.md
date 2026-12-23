@@ -17,6 +17,8 @@ uv run aarav-app
 
 `uv run aarav` starts the older terminal version.
 
+**Hands-free:** turn on Hands-free and just speak. Press Stop listening to close the microphone.
+
 **Window:** the AARAV character shows when he is listening, thinking or speaking. Press Talk, speak, then press Done. Stop or Esc interrupts thinking and speaking.
 Closing the window keeps AARAV in the tray; right-click the A icon to quit, or change this in
 Settings.

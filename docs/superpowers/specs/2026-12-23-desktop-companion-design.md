@@ -28,3 +28,8 @@ Matching every sound with the mouth, recognising who is speaking, interrupting b
 2. A small trial: can Qt Quick 3D (PySide6-Addons) show a moving 3D body with a moving face, on a
    transparent window, without slowing the chat model?
 3. The desktop companion, only if the trial works.
+
+## Trial result (2026-12-23)
+Qt Quick 3D 6.12.1 loaded a small generated GLB file. On a transparent, frameless window it moved a
+bone and a face shape from code. Graphics memory on the NVIDIA card did not grow, so the chat model
+is not affected. Not tried yet: a real VRoid file, its toon materials, hair movement and walking.

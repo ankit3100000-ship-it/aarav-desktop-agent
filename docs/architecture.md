@@ -56,6 +56,15 @@ is fine. Replace the voice, and review Piper, before selling or distributing AAR
 notes the model then answered "I do not know your name" 8 times out of 8. Next to the question it
 was right 48 times out of 48. It still sometimes mentions a note that is not needed.
 
+## Hands-free talk
+- `voice/speech_detector.py` listens in steps of 0.1 second and gives out a sentence after 0.75
+  seconds of quiet. Then Whisper runs once, so the processor is mostly free while waiting.
+- Whisper uses the graphics card with the NVIDIA files that Ollama installed (about 0.4 GB). If
+  they are missing or the card is full, it uses the processor, which is several times slower.
+- The first sentence is spoken while the model is still writing the rest.
+- Measured with a synthetic voice: first sound 2.2 to 4.8 seconds after the speaker stopped. Before
+  these two changes it was about 12 seconds.
+
 ## Character
 - `ui/character.py` animates one picture (`ui/assets/aarav.webp`): breathing, blinking, steam, and a
   mouth that follows the loudness of the speech. It does not match exact sounds or change pose.
