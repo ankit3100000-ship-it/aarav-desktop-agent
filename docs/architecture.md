@@ -56,6 +56,16 @@ is fine. Replace the voice, and review Piper, before selling or distributing AAR
 notes the model then answered "I do not know your name" 8 times out of 8. Next to the question it
 was right 48 times out of 48. It still sometimes mentions a note that is not needed.
 
+## Character
+- `ui/character.py` animates one picture (`ui/assets/aarav.webp`): breathing, blinking, steam, and a
+  mouth that follows the loudness of the speech. It does not match exact sounds or change pose.
+- Everything is drawn on the laptop's processor; the graphics card stays free for the AI model.
+- The timer stops while the window is hidden.
+- Alternatives considered: a 3D or video avatar looks more real but needs graphics memory that the
+  model already uses.
+- Eye and mouth positions belong to this picture. A new picture needs new positions.
+- The owner supplied the picture. Bank logos were removed so AARAV cannot look like a bank's app.
+
 ## Planned modules
 
 | Module | Phase | Technology to evaluate |

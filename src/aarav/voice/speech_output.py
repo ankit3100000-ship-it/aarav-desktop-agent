@@ -44,6 +44,13 @@ def speakable(text: str) -> str:
     return re.sub(r"[ \t]+", " ", text).strip()
 
 
+def loudness(samples: np.ndarray, rate: int, seconds: float) -> float:
+    """How loud the speech is at this moment, from 0 (silent) to 1."""
+    start = int(seconds * rate)
+    part = samples[start : start + int(0.05 * rate)]
+    return min(1.0, float(np.sqrt(np.mean(part**2))) * 5) if len(part) else 0.0
+
+
 class Speaker:
     def __init__(self, voice_file: Path, speed: float) -> None:
         self._voice = PiperVoice.load(voice_file)
@@ -61,21 +68,29 @@ class Speaker:
         else:  # the Hindi voice cannot pronounce English clearly
             yield _windows_speech(text, self._windows_rate)
 
-    def say(self, text: str, should_stop: Callable[[], bool]) -> bool:
-        """Speak the text. Returns False if it was interrupted."""
+    def say(
+        self,
+        text: str,
+        should_stop: Callable[[], bool],
+        on_loudness: Callable[[float], None] = lambda _: None,
+    ) -> bool:
+        """Speak the text and report how loud it is now. Returns False if it was interrupted."""
         try:
             for samples, rate in self.synthesize(text):
                 if should_stop():
                     return False
                 sd.play(samples, rate)
-                end = time.monotonic() + len(samples) / rate + 0.1
+                start = time.monotonic()
+                end = start + len(samples) / rate + 0.1
                 while time.monotonic() < end:
                     if should_stop():
                         return False
+                    on_loudness(loudness(samples, rate, time.monotonic() - start))
                     time.sleep(0.03)
             return True
         finally:
             sd.stop()
+            on_loudness(0.0)
 
 
 def _windows_speech(text: str, rate: int) -> tuple[np.ndarray, int]:

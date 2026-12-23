@@ -55,9 +55,14 @@ class VoiceManager:
         _key_pressed()  # forget keys pressed before speech began
         self.say_until(text, _key_pressed)
 
-    def say_until(self, text: str, should_stop: Callable[[], bool]) -> None:
+    def say_until(
+        self,
+        text: str,
+        should_stop: Callable[[], bool],
+        on_loudness: Callable[[float], None] = lambda _: None,
+    ) -> None:
         try:
-            self._speaker.say(text, should_stop)
+            self._speaker.say(text, should_stop, on_loudness)
         except sd.PortAudioError as exc:
             raise VoiceError(f"The speaker could not be used. ({exc})") from exc
 

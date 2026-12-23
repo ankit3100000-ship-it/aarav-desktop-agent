@@ -164,9 +164,12 @@ class SettingsDialog(QDialog):
         self._speed.setValue(preferences.speech_speed)
         self._tray = QCheckBox("Keep AARAV in the tray when the window is closed")
         self._tray.setChecked(preferences.keep_in_tray)
+        self._character = QCheckBox("Show the AARAV character")
+        self._character.setChecked(preferences.show_character)
         form = QFormLayout(self)
         form.addRow("AI model", self._model)
         form.addRow("Speech speed", self._speed)
+        form.addRow(self._character)
         form.addRow(self._tray)
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
@@ -178,6 +181,7 @@ class SettingsDialog(QDialog):
     def apply_to(self, preferences: Preferences) -> None:
         preferences.model = self._model.currentText()
         preferences.speech_speed = round(self._speed.value(), 1)
+        preferences.show_character = self._character.isChecked()
         preferences.keep_in_tray = self._tray.isChecked()
 
 

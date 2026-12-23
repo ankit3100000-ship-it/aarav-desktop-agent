@@ -7,6 +7,7 @@ from PySide6.QtCore import QObject, QThread, Signal
 
 class Worker(QThread):
     piece = Signal(str)
+    loudness = Signal(float)
     succeeded = Signal(object)
     failed = Signal(str)
 

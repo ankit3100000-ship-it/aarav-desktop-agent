@@ -27,6 +27,7 @@ QPushButton:disabled { color: #5E6A75; }
 QPushButton:checked { border-color: #4FB3A5; color: #7FD6C9; }
 QPushButton#send { background: #4FB3A5; color: #0E1317; border: none; font-weight: 600; }
 QPushButton#send:disabled { background: #2B3B3D; color: #6B7B7E; }
+QPushButton#mic { font-size: 16px; font-weight: 600; padding: 10px 18px; }
 QPushButton#mic[recording="true"] { background: #B3443F; border-color: #B3443F; color: white; }
 """
 

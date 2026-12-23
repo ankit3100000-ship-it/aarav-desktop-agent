@@ -9,6 +9,7 @@ from pathlib import Path
 class Preferences:
     model: str = ""  # empty = the model in default-settings.yaml
     speech_speed: float = 1.0
+    show_character: bool = True
     keep_in_tray: bool = True
     tray_explained: bool = False
 

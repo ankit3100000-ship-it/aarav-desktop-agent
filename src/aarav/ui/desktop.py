@@ -11,6 +11,7 @@ from PySide6.QtGui import QAction, QCloseEvent, QResizeEvent
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import (
     QApplication,
+    QBoxLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -32,6 +33,7 @@ from aarav.core.personality import SYSTEM_PROMPT
 from aarav.core.preferences import Preferences
 from aarav.memory.database import MemoryDatabase
 from aarav.memory.memory_manager import MemoryManager
+from aarav.ui.character import Character, Mood
 from aarav.ui.dialogs import MemoryDialog, SettingsDialog, confirm_and_save
 from aarav.ui.style import STYLE, app_icon, avatar
 from aarav.ui.worker import Worker
@@ -81,8 +83,8 @@ class MainWindow(QMainWindow):
     def _build(self) -> None:
         self.setWindowTitle("AARAV")
         self.setWindowIcon(app_icon())
-        self.resize(720, 760)
-        self.setMinimumSize(520, 480)
+        self.resize(1040, 760)
+        self.setMinimumSize(520, 600)
 
         picture = QLabel()
         picture.setPixmap(avatar(40))
@@ -133,10 +135,24 @@ class MainWindow(QMainWindow):
         self._stop_button.setShortcut("Esc")
         self._send = self._button("Send", self._send_typed, "Send the message")
         self._send.setObjectName("send")
-        bottom = QHBoxLayout()
-        bottom.addWidget(self._input)
-        for button in (self._mic, self._stop_button, self._send):
-            bottom.addWidget(button)
+        self._bottom = QHBoxLayout()
+        self._bottom.addWidget(self._input)
+        self._bottom.addWidget(self._stop_button)
+        self._bottom.addWidget(self._send)
+
+        self._character = Character()
+        self._side = QWidget()
+        side = QVBoxLayout(self._side)
+        side.setContentsMargins(0, 0, 0, 0)
+        side.addWidget(self._character, 1)
+        chat = QVBoxLayout()
+        chat.setSpacing(12)
+        chat.addWidget(self._scroll, 1)
+        chat.addLayout(self._bottom)
+        self._main = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._main.setSpacing(16)
+        self._main.addWidget(self._side, 5)
+        self._main.addLayout(chat, 6)
 
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -144,11 +160,25 @@ class MainWindow(QMainWindow):
         layout.setSpacing(12)
         layout.addLayout(header)
         layout.addLayout(options)
-        layout.addWidget(self._scroll, 1)
-        layout.addLayout(bottom)
+        layout.addLayout(self._main, 1)
         self.setCentralWidget(page)
+        self._place_character()
         self._show_state()
         self._input.setFocus()
+
+    def _place_character(self) -> None:
+        """Beside the chat in a wide window, above it in a narrow one. Talk stays with him."""
+        shown = self._preferences.show_character
+        wide = self.width() >= 860
+        self._side.setVisible(shown)
+        if shown:
+            self._side.layout().addWidget(self._mic)
+        else:
+            self._bottom.insertWidget(1, self._mic)
+        self._mic.show()  # Qt hides a widget that leaves a hidden panel
+        direction = QBoxLayout.Direction
+        self._main.setDirection(direction.LeftToRight if wide else direction.TopToBottom)
+        self._character.setMaximumHeight(16777215 if wide else max(150, self.height() // 3))
 
     def _button(self, text: str, action: Callable[[], None], tip: str) -> QPushButton:
         button = QPushButton(text, toolTip=tip)
@@ -193,6 +223,7 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
+        self._place_character()
         for label in self._scroll.widget().findChildren(Bubble):
             label.fit(self._bubble_limit())
 
@@ -224,6 +255,9 @@ class MainWindow(QMainWindow):
         self._mic.setProperty("recording", self._recording)
         self._mic.style().polish(self._mic)
         self._stop_button.setEnabled(self.busy and not self._recording)
+        self._character.set_mood(
+            Mood.LISTENING if self._recording else Mood.THINKING if self.busy else Mood.IDLE
+        )
 
     def _start(
         self,
@@ -239,6 +273,7 @@ class MainWindow(QMainWindow):
         worker = Worker(work, self)
         # Bound methods of this window, so Qt delivers the signals in the window's thread.
         worker.piece.connect(self._piece_arrived)
+        worker.loudness.connect(self._character.set_loudness)
         worker.succeeded.connect(self._work_succeeded)
         worker.failed.connect(self._work_failed)
         self._worker = worker
@@ -349,7 +384,9 @@ class MainWindow(QMainWindow):
         if spoken:
             self._start(
                 "Speaking... press Stop or Esc to interrupt.",
-                lambda _: self._get_voice().say_until(text, self._stop.is_set),
+                lambda worker: self._get_voice().say_until(
+                    text, self._stop.is_set, worker.loudness.emit
+                ),
                 lambda _: None,
             )
 
@@ -357,6 +394,7 @@ class MainWindow(QMainWindow):
         if self._recording:
             self._mic.setEnabled(False)
             self._status.setText("Microphone closed. Understanding...")
+            self._character.set_mood(Mood.THINKING)
             self._stop.set()
         elif not self.busy:
             self._start("Preparing voice...", lambda _: self._get_voice(), lambda _: self._record())
@@ -420,6 +458,7 @@ class MainWindow(QMainWindow):
             return
         dialog.apply_to(self._preferences)
         self._save_preferences()
+        self._place_character()
         self._voice = None  # reload with the new speed next time
         if self._preferences.model != client.model:
             brain = replace(self._settings.brain, model=self._preferences.model)

@@ -15,8 +15,9 @@ from aarav.core.preferences import Preferences
 from aarav.memory.database import MemoryDatabase
 from aarav.memory.memory_manager import MemoryManager
 from aarav.ui import desktop
-from aarav.ui.dialogs import MemoryDialog
+from aarav.ui.character import Mood
 from aarav.ui.desktop import MainWindow
+from aarav.ui.dialogs import MemoryDialog
 
 
 class FakeClient:
@@ -48,7 +49,8 @@ class FakeVoice:
         wait_for_stop(5)
         return self.heard
 
-    def say_until(self, text, should_stop):
+    def say_until(self, text, should_stop, on_loudness):
+        on_loudness(0.8)
         self.spoken.append(text)
 
 
@@ -266,3 +268,25 @@ def test_first_close_asks_and_quit_means_quit(window, monkeypatch):
     monkeypatch.setattr(window, "_ask_about_tray", lambda: False)
     window.close()
     wait(lambda: quits)
+
+
+def test_character_shows_what_aarav_is_doing(window):
+    voice = window._voice = FakeVoice()
+    character = window._character
+    assert character.mood is Mood.IDLE
+    window._mic.click()
+    wait(lambda: voice.recordings == 1)
+    assert character.mood is Mood.LISTENING
+    window._mic.click()
+    assert character.mood is Mood.THINKING
+    wait(lambda: voice.spoken and not window.busy)
+    assert character.mood is Mood.IDLE
+
+
+def test_talk_button_stays_when_the_character_is_hidden(window):
+    window._preferences.show_character = False
+    window._place_character()
+    assert window._side.isHidden() and window._mic.isVisible()
+    window._preferences.show_character = True
+    window._place_character()
+    assert window._character.isVisible() and window._mic.isVisible()
