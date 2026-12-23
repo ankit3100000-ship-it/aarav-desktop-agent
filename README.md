@@ -31,9 +31,9 @@ if there is only one. The speech bubble shows what he heard. Any app from the St
 files are found on the whole laptop. What must stay closed is under `tools` in
 `config/default-settings.yaml`.
 
-**Poetry and light flirting:** "shayari sunao" gives a classical couplet. When a woman speaks about
-herself ("main ja rahi hoon"), he asks once whether she would like light flirting and is over 18. It
-starts only after a yes and stops at "band karo". Right-click > "Light flirting" switches it off.
+**Poetry and light flirting:** "shayari sunao" gives a classical couplet. At the start he asks
+"Aap ladki hain ya ladka?" and to be told if you are under 18. "Ladki" switches light flirting on;
+"band karo" or an age under 18 ends it. If a woman starts talking later, he offers it once. Right-click > "Light flirting" switches it off.
 
 **Window:** the AARAV character shows when he is listening, thinking or speaking. Press Talk, speak, then press Done. Stop or Esc interrupts thinking and speaking.
 Closing the window keeps AARAV in the tray; right-click the A icon to quit, or change this in

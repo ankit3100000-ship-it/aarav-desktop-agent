@@ -5,7 +5,8 @@
   it. Uninstallers, the registry editor, reset and recovery tools stay closed (`never_open`). Windows'
   and programs' own folders are not searched. He cannot run commands, delete, move or send anything.
 - Opening Command Prompt or PowerShell only shows its window. AARAV cannot type into it.
-- Flirting needs a yes with "over 18", never starts from the sound of a voice, and ends when someone
+- At the start he asks "girl or boy?" and to be told an age under 18. "Girl" switches light flirting
+  on, as the owner asked; later it needs a yes with "over 18". It never starts from the sound of a voice, and ends when someone
   says stop, gives an age under 18 or mentions their school. This rests on what people say: AARAV
   cannot check an age.
 - Fixed rules in code recognise these requests. The AI model cannot start any of them.

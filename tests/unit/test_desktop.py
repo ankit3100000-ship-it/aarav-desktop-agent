@@ -551,3 +551,27 @@ def test_finding_a_file_shows_the_names_but_does_not_read_them_aloud(window, com
     assert "resume 2026.pdf" in companion.said[-1] and "resume 2026.pdf" in shown(window)
     assert len(window._voice.spoken) == 1 and "2026" not in window._voice.spoken[0]
     assert window._assistant.client.seen == []
+
+
+def test_he_asks_at_the_start_who_is_there(window, monkeypatch, tmp_path):
+    monkeypatch.setattr("aarav.ui.companion.Companion", FakeCompanion)
+    write_vrm(tmp_path / "character.glb")
+    window.hide()
+    window._voice = FakeVoice()
+    window._preferences.hands_free = True
+    window.start()
+    wait(lambda: not window.busy)
+    assert "लड़की हैं या लड़का" in window._voice.spoken[0]
+    assert "लड़की हैं या लड़का" in window._companion.said[-1]
+    window._set_hands_free(False)
+    window.send("main ladki hoon", spoken=False)
+    assert window._assistant.charm.on
+
+
+def test_he_does_not_ask_when_flirting_is_switched_off(window, companion):
+    window._flirting_clicked()
+    window._assistant.charm.reset()
+    window.start()
+    assert "ladki" not in companion.said[-1] and "right-click" in companion.said[-1]
+    window.send("ladki", spoken=False)
+    assert not window._assistant.charm.on

@@ -119,3 +119,48 @@ def test_sad_words_end_the_jokes(charm):
     start(charm)
     charm.answer("aaj mann udaas hai", "hinglish")
     assert charm.note() == "" and charm.after_reply("hinglish") is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["ladki", "main ladki hoon", "लड़की", "मैं लड़की हूँ।", "Girl.", "I am a girl", "लाकी।", "Lucky.", "लएकी।", "लार की हूँ।", "मैं लरकी हूँ।"],
+)
+def test_a_girl_at_the_start_switches_it_on(charm, text):
+    assert "ladka" in charm.ask_who("hinglish")
+    assert "mode on" in charm.answer(text, "hinglish") and charm.on
+
+
+@pytest.mark.parametrize("text", ["ladka", "main ladka hoon", "मैं लड़का हूँ", "लाका।", "लखा।", "boy", "main ladki nahi hoon"])
+def test_a_boy_at_the_start_gets_ordinary_talk(charm, text):
+    charm.ask_who("hinglish")
+    assert "Badhiya" in charm.answer(text, "hinglish") and not charm.on
+
+
+def test_an_unclear_answer_is_asked_again_once(charm):
+    charm.ask_who("hinglish")
+    assert "Poora boliye" in charm.answer("Look up.", "hinglish")
+    assert charm.answer("Look up.", "hinglish") is None
+    charm.reset()
+    charm.ask_who("hinglish")
+    charm.answer("Look up.", "hinglish")
+    assert "mode on" in charm.answer("main ladki hoon", "hinglish")
+
+
+@pytest.mark.parametrize("text", ["main 16 saal ki ladki hoon", "ladki, 15 saal", "लड़की हूँ, सोलह साल की"])
+def test_a_young_girl_at_the_start(charm, text):
+    charm.ask_who("hinglish")
+    assert "baatein" in charm.answer(text, "hinglish") and not charm.on
+    assert "nahi karunga" in charm.answer("flirt karo", "hinglish")
+
+
+def test_other_talk_is_not_an_answer(charm):
+    charm.ask_who("hinglish")
+    assert charm.answer("Chrome kholo", "hinglish") is None
+    assert "mode on" in charm.answer("ladki", "hinglish")
+    charm.reset()
+    assert charm.answer("ladki", "hinglish") is None
+
+
+def test_no_question_when_switched_off(charm):
+    charm.allowed = False
+    assert charm.ask_who("hinglish") is None

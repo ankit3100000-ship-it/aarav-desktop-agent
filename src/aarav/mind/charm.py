@@ -1,11 +1,13 @@
 """Poetry, and light flirting for adults who said yes to it.
 
-AARAV never guesses from a voice who is speaking. He goes by what people say about themselves,
-asks once, and stops at the first sign that it is not welcome.
+AARAV never guesses from a voice who is speaking. He asks at the start, goes by what people say
+about themselves, and stops at the first sign that it is not welcome.
 """
 
 import random
 import re
+
+from aarav.tools.sounds import tidy
 
 # Classical couplets whose poets died long ago. The small model writes bad Urdu verse itself.
 COUPLETS = [
@@ -122,6 +124,33 @@ _SERIOUS = re.compile(
     r"|died|\bmar gay|guzar gay|उदास|दुखी|दुख|रो रही|परेशान|टेंशन|डर लग|अकेल|बीमार|गुज़र गय|गुजर गय|मर गय",
     re.IGNORECASE,
 )
+_WHO = (
+    "Hello! Are you a girl or a boy? If you are under 18, tell me that too.",
+    "Namaste! Aap ladki hain ya ladka? Agar umar 18 se kam hai, to wo bhi bata dijiye.",
+    "नमस्ते! आप लड़की हैं या लड़का? अगर उम्र अठारह से कम है, तो वो भी बता दीजिए।",
+)
+_WHO_AGAIN = (
+    "I did not catch that. Say: I am a girl, or: I am a boy.",
+    "Theek se sunai nahi diya. Poora boliye: main ladki hoon, ya main ladka hoon.",
+    "ठीक से सुनाई नहीं दिया। पूरा बोलिए: मैं लड़की हूँ, या मैं लड़का हूँ।",
+)
+_A_GIRL = (
+    "Lovely to meet you. Flirting mode is on; say stop whenever you like. This one is for you.",
+    "Waah, aapse milkar achha laga. Flirting mode on hai, rokna ho to band karo boliye. Ye sher aapke liye.",
+    "वाह, आपसे मिलकर अच्छा लगा। फ़्लर्टिंग मोड ऑन है, रोकना हो तो बंद करो बोलिए। ये शेर आपके लिए।",
+)
+_A_BOY = (
+    "Good to meet you. What shall we do today?",
+    "Badhiya! Boliye, aaj kya karna hai?",
+    "बढ़िया! बोलिए, आज क्या करना है?",
+)
+_YOUNG = (
+    "Good to meet you. Let us talk, or ask me to open something.",
+    "Aapse milkar achha laga. Chaliye baatein karte hain.",
+    "आपसे मिलकर अच्छा लगा। चलिए बातें करते हैं।",
+)
+_GIRL = re.compile(r"\b(?:lad?r?ki|girl|female|woman|lady|aurat|mahila)\b|लडकी|लरकी|लर्की|औरत|महिला|गर्ल", re.I)
+_BOY = re.compile(r"\b(?:lad?r?ka|boy|male|man|aadmi|admi|mard)\b|लडका|लरका|लर्का|आदमी|मर्द|बॉय", re.I)
 _OFFER = (
     "By the way, shall we have a little poetry and light flirting? If you are over 18, just say yes.",
     "Waise, kya thodi shayari aur halki si flirting ho jaye? Agar aap 18 se upar hain, to bas haan boliye.",
@@ -159,14 +188,44 @@ class Charm:
         self._waiting = False  # the last thing he said was the offer
         self._woman = False
         self._poetry_last = False
+        self._who = 0  # how many more messages may answer "girl or boy?"
         self._replies = 0
         self._serious = False
         self._column = 0
+
+    def ask_who(self, language: str) -> str | None:
+        """The question at the start, or None when the owner has switched flirting off."""
+        if not self.allowed:
+            return None
+        self._who = 2
+        return _WHO[("english", "hinglish", "hindi").index(language)]
+
+    def _told_who(self, text: str, column: int) -> str | None:
+        who = _girl_or_boy(text)
+        young = _is_young(f"main {text}")
+        if young:
+            self.on, self._too_young, self._who = False, True, 0
+            return _YOUNG[column]
+        if who == "unclear":
+            if self._who == 2:
+                self._who = 1
+                return _WHO_AGAIN[column]
+        if who == "girl":
+            self._who, self._replies = 0, 0
+            self.on = self._woman = self._asked = True
+            return f"{_A_GIRL[column]}\n{self._couplet(column)}"
+        if who == "boy":
+            self._who = 0
+            return _A_BOY[column]
+        self._who -= 1
+        return None
 
     def answer(self, text: str, language: str) -> str | None:
         """A finished reply, or None when the model should answer."""
         self._column = column = ("english", "hinglish", "hindi").index(language)
         self._serious = bool(_SERIOUS.search(text))
+        if self._who and self.allowed and (reply := self._told_who(text, column)):
+            return reply
         waiting, self._waiting = self._waiting, False
         poetry_last, self._poetry_last = self._poetry_last, False
         if _is_young(text):
@@ -218,6 +277,29 @@ class Charm:
             self._left = random.sample(range(len(COUPLETS)), len(COUPLETS))
         poet_hindi, poet, hindi, roman = COUPLETS[self._left.pop()]
         return f"{hindi}\n({poet_hindi})" if column == 2 else f"{roman}\n({poet})"
+
+
+def _girl_or_boy(text: str) -> str | None:
+    """"girl", "boy", "unclear" when it was perhaps an answer, None for other talk."""
+    text = tidy(text)
+    if len(text.split()) > 7:
+        return None
+    girl, boy = bool(_GIRL.search(text)), bool(_BOY.search(text))
+    if _NO.search(text):
+        return "boy" if girl and not boy else "unclear" if boy else None
+    if girl != boy:
+        return "girl" if girl else "boy"
+    if girl:
+        return "unclear"
+    # One short word is often heard wrong: "लाकी", "लएकी" or "Lucky" for "लड़की", "लाका" for "लड़का".
+    word = re.sub(r"\b(?:main|mai|hoon|hun|hu)\b|मैं|में|मै|हूं|हू|हु|\s", "", text)
+    if word == "डाउनलो":  # what speech recognition made of "लड़की हूँ" in an echoing room
+        return "unclear"
+    if not re.match(r"[lLल]", word) or len(word) > 7 or len(text.split()) > 4:
+        return None
+    if re.search(r"[ीि]$|(?:ky|ki|kee|key)$", word):
+        return "girl"
+    return "boy" if re.search(r"ा$|ka+$", word) else "unclear"
 
 
 def _is_young(text: str) -> bool:

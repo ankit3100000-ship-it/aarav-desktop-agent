@@ -263,10 +263,15 @@ class MainWindow(QMainWindow):
             self.show()
         elif self._preferences.hands_free:
             self._caption("Namaste! Bas boliye, main sun raha hoon.")
-        else:
+        spoken = self._preferences.hands_free
+        question = self._assistant.charm.ask_who("hindi" if spoken else "hinglish")
+        if question:
+            self._bubble(question, "aarav")
+            self._say(question, spoken)
+        if self._companion is not None and not spoken:
             self._caption(
-                "Namaste! Mere upar 'Mic band hai' par click kijiye, phir bas boliye. "
-                "Baaki options ke liye mujh par right-click kijiye."
+                f"{question or 'Namaste!'}\n(Bolne ke liye mere upar 'Mic band hai' par click kijiye. "
+                "Baaki options ke liye right-click kijiye.)"
             )
 
     def _show_companion(self) -> bool:
