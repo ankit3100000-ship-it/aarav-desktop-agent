@@ -35,7 +35,15 @@ files are found on the whole laptop. What must stay closed is under `tools` in
 dilana", "roz subah 6 baje alarm lagao", "mere alarm dikhao", "sab alarm hata do". Stop with "band
 karo" or a click on him. They ring only while AARAV runs and the laptop is awake.
 
-**Desktop icon:** `scripts/make_desktop_icon.ps1` creates it.
+**Sound, screen and music:** "awaaz kam karo", "awaaz 50 karo", "brightness badhao" (the laptop's own
+screen, never below 10%), "gaana roko", "agla gaana". Windows has one key for play and pause.
+
+**Start with Windows:** right-click him, "Start with Windows". He greets by the time of day.
+
+**Listening:** when someone is sad, worried or angry he first listens, then offers one small exercise
+and asks whether it helped. He is not a therapist and does not diagnose.
+
+**Desktop icon:** `scripts/make_shortcut.ps1` creates it.
 
 **Poetry and light flirting:** "shayari sunao" gives a classical couplet. At the start he asks
 "Aap ladki hain ya ladka?" and to be told if you are under 18. "Ladki" switches light flirting on;

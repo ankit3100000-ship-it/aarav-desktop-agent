@@ -4,6 +4,7 @@ import getpass
 import sys
 import threading
 import winsound
+from datetime import datetime
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -34,8 +35,11 @@ from aarav.core.config import Settings, load_settings
 from aarav.core.conversation import Conversation
 from aarav.core.personality import SYSTEM_PROMPT
 from aarav.core.preferences import Preferences
+from aarav.mind.support import Support
 from aarav.memory.database import MemoryDatabase
 from aarav.memory.memory_manager import MemoryManager
+from aarav.tools import startup
+from aarav.tools.controls import Controls
 from aarav.tools.desktop_tools import DesktopTools
 from aarav.tools.reminders import Reminder, Reminders
 from aarav.ui import avatar_file
@@ -239,6 +243,7 @@ class MainWindow(QMainWindow):
         hands_free = add("Hands-free (just speak)", self._hands_free_clicked, True)
         desktop = add("On the desktop", self._on_desktop_clicked, True)
         roaming = add("Walk around", self._roaming_clicked, True)
+        autostart = add("Start with Windows", self._autostart_clicked, True)
         flirting = add("Light flirting (asks first)", self._flirting_clicked, True)
         menu.addSeparator()
         when_free = [
@@ -253,6 +258,7 @@ class MainWindow(QMainWindow):
             hands_free.setChecked(self._preferences.hands_free)
             desktop.setChecked(self._companion is not None)
             roaming.setChecked(self._preferences.roaming)
+            autostart.setChecked(startup.is_on())
             flirting.setChecked(self._preferences.flirting)
             roaming.setEnabled(self._companion is not None)
             for item in when_free:
@@ -273,15 +279,18 @@ class MainWindow(QMainWindow):
         if not (self._preferences.on_desktop and self._show_companion()):
             self.show()
         elif self._preferences.hands_free:
-            self._caption("Namaste! Bas boliye, main sun raha hoon.")
+            self._caption("Bas boliye, main sun raha hoon.")
         spoken = self._preferences.hands_free
-        question = self._assistant.charm.ask_who("hindi" if spoken else "hinglish")
-        if question:
-            self._bubble(question, "aarav")
-            self._say(question, spoken)
+        language = "hindi" if spoken else "hinglish"
+        question = self._assistant.charm.ask_who(language) or (
+            "क्या हाल है?" if spoken else "Kya haal hai?"
+        )
+        question = f"{greeting(datetime.now(), language)} {question}"
+        self._bubble(question, "aarav")
+        self._say(question, spoken)
         if self._companion is not None and not spoken:
             self._caption(
-                f"{question or 'Namaste!'}\n(Bolne ke liye mere upar 'Mic band hai' par click kijiye. "
+                f"{question}\n(Bolne ke liye mere upar 'Mic band hai' par click kijiye. "
                 "Baaki options ke liye right-click kijiye.)"
             )
 
@@ -339,6 +348,12 @@ class MainWindow(QMainWindow):
         if self._companion is not None:
             self._companion.set_roaming(self._preferences.roaming)
         self._save_preferences()
+
+    def _autostart_clicked(self) -> None:
+        try:
+            startup.switch(not startup.is_on())
+        except OSError as exc:
+            self._problem(str(exc))
 
     def _flirting_clicked(self) -> None:
         self._preferences.flirting = not self._preferences.flirting
@@ -552,6 +567,8 @@ class MainWindow(QMainWindow):
             f"{reminders.announcement(item, 'hinglish')}\n(Rokne ke liye 'band karo' boliye ya mujh par click kijiye.)"
         )
         spoken = reminders.announcement(item, "hindi")
+        if item.alarm and self._assistant.controls:
+            self._assistant.controls.make_audible()
 
         def work(worker: Worker) -> None:
             _play_ring(self._stop)
@@ -824,10 +841,29 @@ class MainWindow(QMainWindow):
 
     # ---------- window and tray ----------
 
-    def check_brain(self) -> None:
-        """Tell the user early when Ollama is off or the model is missing."""
-        self._start("Checking the AI model...", lambda _: self._assistant.client.check_ready(),
-                    lambda _: None)  # fmt: skip
+    def check_brain(self, tries: int = 7) -> None:
+        """Tell the user when Ollama is off or the model is missing. When both start together
+        with Windows, Ollama needs a little longer, so it is asked again for half a minute."""
+        if self._quitting:
+            return
+
+        def failed(error: str) -> None:
+            if tries > 1:
+                self._status.setText("Waiting for Ollama to start...")
+                QTimer.singleShot(5000, lambda: self._check_again(tries - 1))
+            else:
+                self._problem(error)
+
+        self._start(
+            "Checking the AI model...", lambda _: self._assistant.client.check_ready(),
+            lambda _: None, failed,
+        )  # fmt: skip
+
+    def _check_again(self, tries: int) -> None:
+        if self.busy:  # he is speaking or being spoken to
+            QTimer.singleShot(2000, lambda: self._check_again(tries))
+        else:
+            self.check_brain(tries)
 
     def show_window(self) -> None:
         self.showNormal()
@@ -891,6 +927,14 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(50, self._quit_when_idle)
         else:
             QApplication.quit()
+
+
+def greeting(now: datetime, language: str) -> str:
+    """"Good night" is a farewell, so late hours get "Good evening" too."""
+    part = 0 if 4 <= now.hour < 12 else 1 if 12 <= now.hour < 17 else 2
+    if language == "hindi":  # for the Hindi voice
+        return ("गुड मॉर्निंग!", "गुड आफ़्टरनून!", "गुड ईवनिंग!")[part]
+    return ("Good morning!", "Good afternoon!", "Good evening!")[part]
 
 
 def _play_ring(stop: threading.Event) -> None:
@@ -960,6 +1004,8 @@ def main() -> int:
             MemoryManager(database, "default", settings.max_memory_chars),
             DesktopTools.from_settings(settings),
             Reminders(settings.data_dir / "reminders.json"),
+            Controls(),
+            Support(settings.data_dir / "what_helped.json"),
         )
         window = MainWindow(settings, assistant, preferences)
         server = listen_for_second_start(_server_name(), window.show_window)  # noqa: F841

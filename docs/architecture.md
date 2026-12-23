@@ -116,6 +116,15 @@ and the window's timer looks every 2 seconds. A ring is sound, words, then a pau
 open, up to 12 times. More than 5 minutes late is only reported. Whisper hears sentences about time a
 second time, with time words as examples; `repair()` fixes its usual spelling mistakes.
 
+## Sound, screen, music and start-up
+`tools/controls.py` understands, `tools/windows_controls.py` calls Windows (Core Audio, the LCD device,
+media keys). `tools/startup.py` makes or deletes one shortcut in the user's Startup folder.
+
+## Listening
+`mind/support.py` finds the subject by fixed words. The first answer and all exercises are written
+there; the model only listens in between. It learns only how often each exercise helped
+(`~/.aarav/what_helped.json`: numbers, no words, nothing in a private chat). Crisis replies come first.
+
 ## Planned modules
 
 | Module | Phase | Technology to evaluate |

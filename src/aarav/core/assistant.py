@@ -15,6 +15,8 @@ from aarav.core.limits import promise_correction
 from aarav.memory.memory_manager import MemoryManager
 from aarav.mind.charm import Charm
 from aarav.mind.safety import crisis_reply
+from aarav.mind.support import Support
+from aarav.tools.controls import Controls
 from aarav.tools.desktop_tools import DesktopTools, Words
 from aarav.tools.reminders import Reminders
 
@@ -43,6 +45,8 @@ class Assistant:
         memory: MemoryManager,
         tools: DesktopTools | None = None,
         reminders: Reminders | None = None,
+        controls: Controls | None = None,
+        support: Support | None = None,
     ) -> None:
         self.client = client
         self.memory = memory
@@ -50,6 +54,8 @@ class Assistant:
         self._tools = tools
         self.reminders = reminders  # only where something can ring: the desktop window
         self.private = False
+        self.controls = controls
+        self.support = support or Support()
         self.charm = Charm()
         self._language = "english"
 
@@ -60,16 +66,15 @@ class Assistant:
         if match := _ASKS_TO_REMEMBER.match(text):
             return Turn(text, [], to_remember=match["fact"])
         self._language = language = language_of(text, spoken)
-        # Before the flirting rules: "alarm band karo" must not be taken for "stop flirting".
-        if self.reminders and (fixed := self.reminders.answer(text, language)):
-            return Turn(text, [], fixed_reply=fixed)
-        if fixed := self.charm.answer(text, language):
-            return Turn(text, [], fixed_reply=fixed)
+        # The order matters: "alarm band karo" and "awaaz band karo" must not mean "stop flirting".
+        for part in (self.reminders, self.controls, self.support, self.charm):
+            if part and (fixed := part.answer(text, language)):
+                return Turn(text, [], fixed_reply=fixed)
         request = self._tools.understand(text) if self._tools else None
         if request and (done := self._tools.run(request, Words(language))):
             return Turn(text, [], done.text, aloud=done.aloud, summary=done.summary)
         notes = "" if self.private else self.memory.prompt_text(text)
-        notes = "\n".join(n for n in (self.charm.note(), notes) if n)
+        notes = "\n".join(n for n in (self.support.note() or self.charm.note(), notes) if n)
         return Turn(text, self._chat.messages_for(text, notes, spoken))
 
     def stream(self, turn: Turn) -> Iterator[str]:
@@ -83,17 +88,23 @@ class Assistant:
             reply = turn.summary
         correction = None if turn.fixed_reply else promise_correction(reply)
         if not turn.fixed_reply and not correction:
-            correction = self.charm.after_reply(self._language)
+            correction = (
+                self.support.after_reply()
+                if self.support.active
+                else self.charm.after_reply(self._language)
+            )
         self._chat.record(turn.user_text, f"{reply}\n{correction}" if correction else reply)
         return correction
 
     def new_chat(self) -> None:
         self._chat.clear()
         self.charm.reset()
+        self.support.reset()
         if self._tools:
             self._tools.forget()
 
     def set_private(self, private: bool) -> None:
         """Private chat neither uses nor saves memory. Always starts a fresh chat."""
         self.private = private
+        self.support.keep_results = not private
         self.new_chat()

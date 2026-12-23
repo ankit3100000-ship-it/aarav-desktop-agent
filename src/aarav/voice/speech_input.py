@@ -24,6 +24,11 @@ TIME_EXAMPLES = (
     "कल सुबह छह बजे का अलार्म लगा दो। मुझे सात बजे जगा देना। दस मिनट बाद याद दिलाना। आधे घंटे बाद उठा देना। "
     "शाम पाँच बजे दवाई की याद दिलाना। रात नौ बजे, साढ़े आठ बजे।"
 )
+CONTROL_EXAMPLES = (
+    "आवाज़ कम करो। आवाज़ तेज़ करो। आवाज़ बढ़ाओ। आवाज़ बंद करो। वॉल्यूम पचास करो। ब्राइटनेस सत्तर करो। ब्राइटनेस बढ़ा दो। "
+    "गाना रोको। अगला गाना चलाओ।"
+)
+_ABOUT_CONTROLS = re.compile(r"[आअ][बव] ?[आा][सजशज़]|ब्राइ|[वब][ॉुो]?ल्[यू]|गान")
 _ABOUT_TIME = re.compile(r"लार्|अलार|बज[ेीई]|मिन|[घगख][ंन][टत]|जगा|उठा|दिला")
 
 
@@ -100,6 +105,10 @@ class Transcriber:
         if language == "hi" and _ABOUT_TIME.search(text):
             text, _ = self._run(
                 audio, vad_filter=True, language=language, initial_prompt=TIME_EXAMPLES
+            )
+        elif language == "hi" and len(text.split()) <= 8 and _ABOUT_CONTROLS.search(text):
+            text, _ = self._run(
+                audio, vad_filter=True, language=language, initial_prompt=CONTROL_EXAMPLES
             )
         return text
 

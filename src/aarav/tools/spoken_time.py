@@ -9,9 +9,10 @@ from aarav.tools.sounds import tidy
 _WORDS = """1 ek one एक|2 do two दो|3 teen three तीन|4 char chaar four चार|5 paanch panch five पांच पाच
 |6 chhe chhah cheh che chah six छह छः छ छे छै|7 saat sat seven सात|8 aath aat eight आठ|9 nau no nine नौ|10 das dus ten दस
 |11 gyarah gyara eleven ग्यारह|12 barah bara twelve बारह|15 pandrah pandra fifteen पंद्रह पन्द्रह|20 bees twenty बीस
-|25 pachees पच्चीस|30 tees thirty तीस|40 chalis forty चालीस|45 paintalis पैंतालीस|50 pachas fifty पचास"""
-_NUMBER = {tidy(w): int(row.split()[0]) for row in _WORDS.split("|") for w in row.split()[1:] if tidy(w)}
-_N = r"(\d{1,3}|" + "|".join(sorted(_NUMBER, key=len, reverse=True)) + ")"
+|25 pachees पच्चीस|30 tees thirty तीस|40 chalis forty चालीस|45 paintalis पैंतालीस|50 pachas fifty पचास
+|60 saath sixty साठ|70 sattar seventy सत्तर|80 assi eighty अस्सी|90 nabbe ninety नब्बे|100 sau hundred सौ"""
+NUMBER = {tidy(w): int(row.split()[0]) for row in _WORDS.split("|") for w in row.split()[1:] if tidy(w)}
+_N = r"(\d{1,3}|" + "|".join(sorted(NUMBER, key=len, reverse=True)) + ")"
 _B, _E = r"(?<!\S)", r"(?!\S)"
 _MINUTE = r"(?:minutes?|minat|mint|mins?|मिनट|मिनिट|मिनटों)"
 _HOUR = r"(?:ghante|ghanta|ghanton|hours?|hrs?|घंटे|घंटा|घंटों|घण्टे)"
@@ -66,7 +67,7 @@ _REPAIRS = [  # what speech recognition wrote -> what was said
     (r"(?<!\S)[घगख][ंन]्?[टत][ेीो](?!\S)", "घंटे"),
     (r"(?<!\S)आ[दध](?: ?ही|ह|ी|े)(?= घंटे)", "आधे"),
     (r"(?<!\S)(?:सारहे|सार्हे|साहे|साडे|सारे|साढी|साढ ?ही)(?= \S+ बजे)", "साढे"),
-    (r"(?<!\S)दोग(?= घंटे)", "दो"),
+    (r"(?<!\S)(?:दोग|दूग)(?= घंटे)", "दो"),
     (r"(?<!\S)साथ" + _BEFORE_BAJE, "सात"),
     (r"(?<!\S)(?:पा[छजच]|पांछ|पांज)" + _BEFORE_BAJE, "पांच"),
     (r"(?<!\S)नो" + _BEFORE_BAJE, "नौ"),
@@ -93,7 +94,7 @@ class Found:
 
 
 def number(word: str) -> int:
-    return int(word) if word.isdigit() else _NUMBER[word]
+    return int(word) if word.isdigit() else NUMBER[word]
 
 
 def find_time(text: str, now: datetime, waking: bool = False) -> Found | None:

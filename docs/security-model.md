@@ -18,6 +18,8 @@
 - With hands-free on, a voice from a TV could open an app, or show file names on screen.
 - Reminder texts are stored unencrypted in the user's folder, only when the user asks for a reminder,
   also in a private chat.
+- Starting with Windows is optional: one shortcut, switched on and off in the menu, no administrator rights.
+- Talk about feelings is not saved. Only counts such as "breathing helped 2 of 3 times" are kept.
 - The config loader refuses any model server that is not on this computer.
 - System proxies are ignored, so chat traffic stays local.
 - Memory is saved only after a yes. Passwords, PINs, long ID or card numbers and mental-health

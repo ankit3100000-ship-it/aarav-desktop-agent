@@ -125,9 +125,9 @@ _SERIOUS = re.compile(
     re.IGNORECASE,
 )
 _WHO = (
-    "Hello! Are you a girl or a boy? If you are under 18, tell me that too.",
-    "Namaste! Aap ladki hain ya ladka? Agar umar 18 se kam hai, to wo bhi bata dijiye.",
-    "नमस्ते! आप लड़की हैं या लड़का? अगर उम्र अठारह से कम है, तो वो भी बता दीजिए।",
+    "Are you a girl or a boy? If you are under 18, tell me that too.",
+    "Aap ladki hain ya ladka? Agar umar 18 se kam hai, to wo bhi bata dijiye.",
+    "आप लड़की हैं या लड़का? अगर उम्र अठारह से कम है, तो वो भी बता दीजिए।",
 )
 _WHO_AGAIN = (
     "I did not catch that. Say: I am a girl, or: I am a boy.",

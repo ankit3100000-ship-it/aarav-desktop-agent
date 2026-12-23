@@ -623,3 +623,18 @@ def test_an_alarm_gives_up_in_the_end(window, companion, alarm, monkeypatch):
     window._check_reminders()
     wait(lambda: window._assistant.reminders.ringing is None)
     assert len(alarm) == 2
+
+
+@pytest.mark.parametrize(
+    ("hour", "words"),
+    [(6, "Good morning!"), (12, "Good afternoon!"), (18, "Good evening!"), (1, "Good evening!")],
+)
+def test_greeting_fits_the_time(hour, words):
+    assert desktop.greeting(datetime(2026, 12, 23, hour), "hinglish") == words
+
+
+def test_start_with_windows_can_be_switched_off(window, monkeypatch, tmp_path):
+    monkeypatch.setattr(desktop.startup, "LINK", tmp_path / "AARAV.lnk")
+    desktop.startup.LINK.write_text("x")
+    window._autostart_clicked()
+    assert not desktop.startup.is_on()
