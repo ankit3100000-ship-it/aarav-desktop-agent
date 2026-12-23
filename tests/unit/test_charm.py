@@ -1,6 +1,7 @@
 import pytest
 
 from aarav.mind.charm import COUPLETS, Charm
+from aarav.mind.compliments import LINES
 
 
 @pytest.fixture
@@ -32,7 +33,7 @@ def test_he_asks_a_woman_once_and_starts_only_after_yes(charm):
     assert charm.note() == ""
     assert start(charm) and charm.on and "respectful" in charm.note()
     added = [charm.after_reply("hinglish") for _ in range(6)]
-    assert [bool(a) for a in added] == [False, False, True] * 2
+    assert [bool(a) for a in added] == [True, False, True] * 2
 
 
 def test_no_or_silence_means_no(charm):
@@ -164,3 +165,23 @@ def test_other_talk_is_not_an_answer(charm):
 def test_no_question_when_switched_off(charm):
     charm.allowed = False
     assert charm.ask_who("hinglish") is None
+
+
+def test_compliments_do_not_repeat(charm):
+    assert charm.answer("meri tareef karo", "hinglish") is None  # not without her yes
+    start(charm)
+    heard = [charm.answer("meri tareef karo", "hinglish")]
+    heard += [charm.answer("ek aur", "hinglish") for _ in range(len(LINES) - 1)]
+    assert len(set(heard)) == len(LINES)
+    assert charm.answer("ek aur", "hinglish") != heard[-1]
+
+
+def test_the_model_is_led_in_a_new_direction_each_time(charm):
+    start(charm)
+    assert len({charm.note() for _ in range(7)}) == 7
+
+
+def test_no_compliment_when_she_is_sad(charm):
+    start(charm)
+    charm.answer("main bahut udaas hoon", "hinglish")
+    assert charm.after_reply("hinglish") is None

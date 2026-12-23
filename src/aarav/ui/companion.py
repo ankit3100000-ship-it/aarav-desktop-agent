@@ -151,6 +151,12 @@ class Companion(QQuickView):
         self._scene.setProperty("sign", text)
         self._scene.setProperty("signColour", QColor(colour))
 
+    def dance(self) -> None:
+        self._life.dance()
+
+    def stop_dance(self) -> None:
+        self._life.stop_dance()
+
     def set_roaming(self, on: bool) -> None:
         self._life.roaming = on
 
@@ -193,7 +199,7 @@ class Companion(QQuickView):
         if not held:
             self._place()
         self._show_body(now)
-        calm = self._life.action is not Action.WALK and self._mood is not Mood.SPEAKING
+        calm = not self._life.is_dancing and self._life.action is not Action.WALK and self._mood is not Mood.SPEAKING
         self._timer.setInterval(CALM_FRAME if calm and not attentive else FRAME)
 
     def _show_body(self, now: float) -> None:

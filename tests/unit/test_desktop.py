@@ -442,6 +442,14 @@ class FakeCompanion(QObject):
         super().__init__()
         self.said, self.moods, self.signs, self.shown, self.roaming = [], [], [], False, None
 
+    dancing, danced = False, 0
+
+    def dance(self):
+        self.dancing, self.danced = True, self.danced + 1
+
+    def stop_dance(self):
+        self.dancing = False
+
     def appear(self):
         self.shown = True
 
@@ -644,3 +652,37 @@ def test_start_with_windows_can_be_switched_on_and_off(window, monkeypatch):
         assert not desktop.startup.is_on()
     finally:
         winreg.DeleteKey(winreg.HKEY_CURRENT_USER, r"Software\AARAV-test")
+
+
+def test_he_dances_when_asked_and_a_click_stops_him(window, companion, monkeypatch):
+    monkeypatch.setattr(desktop, "_play_beat", lambda stop: stop.wait(5))
+    window.send("dance karo", spoken=False)
+    assert companion.dancing and window.busy
+    companion.clicked.emit()
+    wait(lambda: not window.busy)
+    assert not companion.dancing
+
+
+def test_he_first_answers_and_then_dances(window, companion, monkeypatch):
+    monkeypatch.setattr(desktop, "_play_beat", lambda stop: None)
+    window.send("माइकल जैक्सन जैसा डांस करो", spoken=True)
+    wait(lambda: not window.busy)
+    assert companion.danced == 1 and not companion.dancing
+
+
+@pytest.mark.parametrize("text", ["mujhe dance pasand hai", "dance mat karo", "dance video kholo"])
+def test_talk_about_dancing_is_not_a_request(window, companion, text):
+    window.send(text, spoken=False)
+    assert not companion.dancing
+
+
+def test_without_the_3d_character_he_says_why(window):
+    window.send("dance karo", spoken=False)
+    assert "3D" in shown(window)
+
+
+@pytest.mark.parametrize("heard", ["दान्स कर के दिखाओ।", "दाउस करो।", "डाउन्स करो"])
+def test_dance_as_speech_recognition_wrote_it(window, companion, monkeypatch, heard):
+    monkeypatch.setattr(desktop, "_play_beat", lambda stop: None)
+    window.send(heard, spoken=False)
+    assert companion.danced == 1

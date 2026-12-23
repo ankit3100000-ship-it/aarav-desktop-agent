@@ -132,9 +132,48 @@ class Life:
         self._until = 4.0  # seconds left in this action
         self._walk = self._sit = self._talk = 0.0  # how much of each pose is visible
         self._phase = 0.0
+        self._dance_time: float | None = None  # seconds since the dance began
+        self._dance = 0.0
+        self._dance_pose: Pose = {}
+        self._first_way = 1
+
+    def dance(self) -> None:
+        self._dance_time = 0.0
+        self._first_way = -1 if self.x - self.left > self.right - self.x else 1
+
+    def stop_dance(self) -> None:
+        if self._dance_time is not None:
+            self._dance_time = None
+            self.facing = (self.facing + 180) % 360 - 180  # a stop in the middle of a spin
+            self._begin(Action.STAND)
+            self._until = STAY_AFTER_TALK
+
+    @property
+    def is_dancing(self) -> bool:
+        return self._dance_time is not None
+
+    def _dance_on(self, seconds: float) -> None:
+        from aarav.ui.dance import SECONDS, dancing  # it uses this module
+
+        self._dance_time += seconds
+        if self._dance_time >= SECONDS:
+            self.stop_dance()
+            return
+        step = dancing(self._dance_time, self._first_way)
+        self._dance_pose = mix(self._dance_pose or step.pose, step.pose, min(1, seconds * 16))
+        self.facing = step.facing
+        self.x = min(self.right, max(self.left, self.x + step.speed * seconds))
+        self._target = self.x
 
     def update(self, seconds: float, attentive: bool, speaking: bool) -> None:
         """attentive: he is thinking, speaking or being dragged, so he faces the owner."""
+        self._dance = _towards(self._dance, self.is_dancing, seconds * 4)
+        if self.is_dancing:
+            self._walk = _towards(self._walk, False, seconds * 3)
+            self._sit = _towards(self._sit, False, seconds * 3)
+            self._talk = _towards(self._talk, False, seconds * 3)
+            self._dance_on(seconds)
+            return
         if attentive:
             if self.action is Action.WALK:
                 self.action = Action.STAND
@@ -192,6 +231,8 @@ class Life:
         if self._talk:
             talk = {b: t for b, t in talking(now).items() if self._sit == 0 or b == "head"}
             pose = mix(pose, {**pose, **talk}, _smooth(self._talk))
+        if self._dance:
+            pose = mix(pose, self._dance_pose, _smooth(self._dance))
         return pose
 
     def hips_drop(self, pose: Pose, thigh: float, shin: float) -> float:

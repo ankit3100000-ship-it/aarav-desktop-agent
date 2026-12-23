@@ -27,6 +27,26 @@ _ASKS_TO_REMEMBER = re.compile(
 )
 
 
+_DANCE = re.compile(
+    r"\bdance\b|\bdans\b|\bnaach|\bnach(?:o|na|ke|kar)?\b|moon ?walk|michael jackson|[डद](?:ां|ाँ|ान्|ैं|ाउ|ाउन्)स"
+    r"|नाच|मूनवॉक|मून वॉक|माइकल जैक्सन",
+    re.IGNORECASE,
+)
+_NO_DANCE = re.compile(  # talk about dancing, and "stop dancing"
+    r"\b(?:mat|nahi|nahin|not|don'?t|stop|band|kya hota|who|kaun|kab|sikh\w*|pasand|hoon|hun|tha|thi|video|gaya|gayi"
+    r"|like|love|class|youtube|kholo)\b|मत|नहीं|बंद|कौन|सीख|पसंद|हूँ|हूं|था|थी|वीडियो|यूट्यूब|खोल",
+    re.IGNORECASE,
+)
+_DANCE_WORDS = {
+    True: ("Watch this!", "Lo phir, dekho!", "लो फिर, देखो!"),
+    False: (
+        "I can only dance as the 3D character on the desktop. Switch him on in the menu.",
+        "Dance main sirf desktop wale 3D roop mein kar sakta hoon. Menu se use chalu kijiye.",
+        "डांस मैं सिर्फ डेस्कटॉप वाले थ्री डी रूप में कर सकता हूँ। मेन्यू से उसे चालू कीजिए।",
+    ),
+}
+
+
 @dataclass(frozen=True)
 class Turn:
     user_text: str
@@ -34,6 +54,7 @@ class Turn:
     fixed_reply: str | None = None  # crisis reply or a finished action; the model is not used
     aloud: str | None = None  # what to say instead of a long fixed reply
     summary: str | None = None  # what the chat history keeps instead of a fixed reply
+    dance: bool = False  # the window lets the 3D character dance after the reply
     to_remember: str | None = None  # ask the user before saving this; the model is not used
 
 
@@ -52,6 +73,7 @@ class Assistant:
         self.memory = memory
         self._chat = conversation
         self._tools = tools
+        self.can_dance = False  # the window says so when the 3D character is there
         self.reminders = reminders  # only where something can ring: the desktop window
         self.private = False
         self.controls = controls
@@ -66,6 +88,9 @@ class Assistant:
         if match := _ASKS_TO_REMEMBER.match(text):
             return Turn(text, [], to_remember=match["fact"])
         self._language = language = language_of(text, spoken)
+        if _DANCE.search(text) and not _NO_DANCE.search(text) and len(text.split()) <= 9:
+            words = _DANCE_WORDS[self.can_dance][("english", "hinglish", "hindi").index(language)]
+            return Turn(text, [], fixed_reply=words, dance=self.can_dance)
         # The order matters: "alarm band karo" and "awaaz band karo" must not mean "stop flirting".
         for part in (self.reminders, self.controls, self.support, self.charm):
             if part and (fixed := part.answer(text, language)):

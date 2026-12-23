@@ -126,6 +126,11 @@ later. If Ollama is off, `brain/ollama_client.py` starts it once and waits up to
 there; the model only listens in between. It learns only how often each exercise helped
 (`~/.aarav/what_helped.json`: numbers, no words, nothing in a private chat). Crisis replies come first.
 
+## Dance and compliments
+`ui/dance.py` turns the time in beats into a pose, `ui/motion.py` blends it in, `voice/beat.py` makes the
+drums. `mind/compliments.py` holds written lines, each used once before any repeats; the model gets a new
+direction for every reply and no example sentences, because it copied them.
+
 ## Planned modules
 
 | Module | Phase | Technology to evaluate |

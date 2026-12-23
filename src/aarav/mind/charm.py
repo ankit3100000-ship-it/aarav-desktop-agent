@@ -7,6 +7,7 @@ about themselves, and stops at the first sign that it is not welcome.
 import random
 import re
 
+from aarav.mind.compliments import Compliments
 from aarav.tools.sounds import tidy
 
 # Classical couplets whose poets died long ago. The small model writes bad Urdu verse itself.
@@ -74,20 +75,32 @@ _AGE = re.compile(
 _AGE_WORD = re.compile(r"\b(?:saal|sal|years?|umar|umr|age)\b|साल|वर्ष|उम्र", re.IGNORECASE)
 _SCHOOL = re.compile(_SELF + r".*(?:\bschool\b|\bclass \d|स्कूल|कक्षा|क्लास)", re.IGNORECASE)
 
-# Shown to the model, so that it copies the tone. Without examples it wrote odd compliments.
+# No example sentences: the small model repeated them again and again. Compliments are written lines.
 _NOTE = (
     "Mood: playful and charming, because this woman agreed to light flirting. Answer what she said "
-    "in 1 or 2 short, natural sentences, with a gentle tease or a respectful compliment that fits it. "
-    "Address her with feminine verbs. Nothing about her body or looks, nothing sexual, no pet names, "
-    "no poems. Examples of the tone, do not copy: "
+    "in 1 or 2 short, natural sentences, and {angle}. Address her with feminine verbs. Always respectful: "
+    "nothing sexual, no pet names, no poems, and leave praise of her looks out. Never repeat a sentence, "
+    "joke or compliment from earlier in this chat. "
 )
-_TONE = (
-    "'I love tea.' -> 'Good taste. Now I am a little jealous of the tea.' "
-    "'You are funny.' -> 'Only because the company is good.'",
-    "'Mujhe chai pasand hai' -> 'Waah, pasand to kamaal ki hai. Ab mujhe chai se thodi jalan ho rahi "
-    "hai.' 'Tum mazedar ho' -> 'Ye to saamne wale ka asar hai, warna main to seedha-saadha AI tha.'",
-    "'मुझे चाय पसंद है' -> 'वाह, पसंद तो कमाल की है। अब मुझे चाय से थोड़ी जलन हो रही है।' "
-    "'तुम मज़ेदार हो' -> 'ये तो सामने वाले का असर है, वरना मैं तो सीधा-सादा एआई था।'",
+# A different one each time, so that his replies do not all sound alike.
+_ANGLES = (
+    "tease her gently about it",
+    "ask a curious question about it",
+    "pretend to be a little jealous of it",
+    "imagine for a moment doing it together with her",
+    "praise her taste or her thinking",
+    "make a small joke about yourself",
+    "act as if this were a scene in an old film",
+)
+_PRAISE_ME = re.compile(
+    r"t[ae]+r+[ie]+f|compliment|romantic|roman?tik|kuch (?:meetha|pyaa?ra)|flirt\w* kar"
+    r"|तारीफ|(?:मेरी|मेरा) तारी[सख]|कॉम्प्लिमेंट|रोमांटिक|रोमैंटिक|फ्लर्ट\S* कर|फ़्लर्ट\S* कर",
+    re.IGNORECASE,
+)
+_LANGUAGE = (
+    "Answer in English.",
+    "Answer only in Hinglish: Hindi words in English letters. Call her tum.",
+    "Answer only in simple Hindi, in Devanagari letters. Call her tum.",
 )
 # Questions where the small model said odd or even rude things.
 _DELICATE = [
@@ -114,9 +127,9 @@ _DELICATE = [
             r"|(?:दिखती|लगती|लग रही) हू",
             re.IGNORECASE,
         ),
-        "I cannot see you. But going by the way you talk, the mirror must be a fan.",
-        "Main aapko dekh nahi sakta. Par baaton se lagta hai ki aaina aapka fan hoga.",
-        "मैं आपको देख नहीं सकता। पर बातों से लगता है कि आईना आपका फ़ैन होगा।",
+        "I have no eyes, only imagination. And there you are looking stunning.",
+        "Aankhein to mere paas hain nahi, main dekh nahi sakta. Par khayalon mein bahut hi sundar lag rahi ho.",
+        "आँखें तो मेरे पास हैं नहीं, मैं देख नहीं सकता। पर ख़यालों में बहुत ही सुंदर लग रही हो।",
     ),
 ]
 _SERIOUS = re.compile(
@@ -171,13 +184,15 @@ _NOT_NOW = (
     "Flirting main yahan nahi karunga, par baatein ya shayari zaroor.",
     "फ़्लर्टिंग मैं यहाँ नहीं करूँगा, पर बातें या शायरी ज़रूर।",
 )
-EVERY = 3  # in this mood, a couplet after every third reply
+EVERY = 3  # in this mood: a compliment, nothing, a couplet, and again
 
 
 class Charm:
     def __init__(self) -> None:
         self.allowed = True  # the owner's choice in the menu
         self._left: list[int] = []
+        self._compliments = Compliments()
+        self._angles: list[str] = []
         self.reset()
 
     def reset(self) -> None:
@@ -187,7 +202,7 @@ class Charm:
         self._asked = False
         self._waiting = False  # the last thing he said was the offer
         self._woman = False
-        self._poetry_last = False
+        self._poetry_last = self._praise_last = False
         self._who = 0  # how many more messages may answer "girl or boy?"
         self._replies = 0
         self._serious = False
@@ -228,6 +243,7 @@ class Charm:
             return reply
         waiting, self._waiting = self._waiting, False
         poetry_last, self._poetry_last = self._poetry_last, False
+        praise_last, self._praise_last = self._praise_last, False
         if _is_young(text):
             self.on, self._too_young = False, True
         if not self.allowed:
@@ -253,11 +269,18 @@ class Charm:
             for pattern, *replies in _DELICATE:
                 if pattern.search(text):
                     return replies[column]
+            if _PRAISE_ME.search(text) or (praise_last and _ANOTHER.search(text)):
+                self._praise_last = True
+                return self._compliments.next(column)
         self._woman = self._woman or bool(_WOMAN.search(text))
         return None
 
     def note(self) -> str:
-        return _NOTE + _TONE[self._column] if self.on and not self._serious else ""
+        if not self.on or self._serious:
+            return ""
+        if not self._angles:
+            self._angles = random.sample(_ANGLES, len(_ANGLES))
+        return _NOTE.format(angle=self._angles.pop()) + _LANGUAGE[self._column]
 
     def after_reply(self, language: str) -> str | None:
         """Something to add after the model's reply: the offer, or a couplet now and then."""
@@ -266,7 +289,9 @@ class Charm:
             return None  # no jokes and no offer now
         if self.on:
             self._replies += 1
-            return self._couplet(column) if self._replies % EVERY == 0 else None
+            if self._replies % EVERY == 0:
+                return self._couplet(column)
+            return self._compliments.next(column) if self._replies % EVERY == 1 else None
         if self._woman and self.allowed and not self._asked and not self._too_young:
             self._asked = self._waiting = True
             return _OFFER[column]

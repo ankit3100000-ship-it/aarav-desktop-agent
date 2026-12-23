@@ -43,6 +43,9 @@ screen, never below 10%), "gaana roko", "agla gaana". Windows has one key for pl
 **Listening:** when someone is sad, worried or angry he first listens, then offers one small exercise
 and asks whether it helped. He is not a therapist and does not diagnose.
 
+**Dance:** "dance karo". 24 seconds with moonwalk, spins and kicks, to a beat made by the code. Click him
+to stop.
+
 **Desktop icon:** `scripts/make_shortcut.ps1` creates it.
 
 **Poetry and light flirting:** "shayari sunao" gives a classical couplet. At the start he asks

@@ -14,7 +14,7 @@ from faster_whisper import WhisperModel
 SAMPLE_RATE = 16_000  # what Whisper expects
 # Words that may come. Without them Whisper hears "क्रोम खोलो" as "Grumkohler".
 EXAMPLES = {
-    "hi": "यूट्यूब खोलो। कैलकुलेटर खोलो। नोटपैड खोल दो। सेटिंग्स खोलो। कैमरा खोलो। शायरी सुनाओ। "
+    "hi": "डांस करो। यूट्यूब खोलो। कैलकुलेटर खोलो। नोटपैड खोल दो। सेटिंग्स खोलो। कैमरा खोलो। शायरी सुनाओ। "
     "क्रोम खोलो। व्हाट्सऐप खोल दो। डाउनलोड्स में रिज्यूमे ढूंढो। फाइल खोलो। पहली वाली खोलो।",
     "en": "Open YouTube. Open Calculator. Open Notepad. Open Chrome. Open WhatsApp. Find my resume in Downloads. Open the first one.",
 }

@@ -46,7 +46,9 @@ from aarav.ui import avatar_file
 from aarav.ui.character import Character, Mood
 from aarav.ui.dialogs import MemoryDialog, SettingsDialog, confirm_and_save
 from aarav.ui.style import STYLE, app_icon, avatar
+from aarav.ui.dance import BEATS, BEATS_A_MINUTE, SECONDS
 from aarav.ui.worker import Worker
+from aarav.voice.beat import RATE, drum_loop
 
 READY = "Ready. Running only on this laptop."
 RING_SOUND = Path("C:/Windows/Media/Alarm01.wav")
@@ -597,13 +599,15 @@ class MainWindow(QMainWindow):
 
     def send(self, text: str, spoken: bool) -> None:
         self._bubble(text, "user")
+        self._assistant.can_dance = self._companion is not None
         turn = self._assistant.prepare(text, spoken)
         if turn.fixed_reply:
             self._bubble(turn.fixed_reply, "aarav")
             if spoken:  # shows at once whether he heard it right
                 self._caption(f"Aap: {text}\n{turn.fixed_reply}")
             self._assistant.finish(turn, turn.fixed_reply)
-            self._say(turn.aloud or turn.fixed_reply, spoken)
+            then = self._dance if turn.dance else None
+            self._say(turn.aloud or turn.fixed_reply, spoken, then)
         elif turn.to_remember:
             self._ask_to_save(turn.to_remember)
         else:
@@ -693,14 +697,33 @@ class MainWindow(QMainWindow):
             self._voice = VoiceManager(voice, self._settings.data_dir / "models")
         return self._voice
 
-    def _say(self, text: str, spoken: bool) -> None:
+    def _dance(self) -> None:
+        """The music runs in a worker, so the microphone is closed and a click stops both."""
+        if self._companion is None or self._stop.is_set():
+            return
+
+        def ended(_: object = None) -> None:
+            if self._companion is not None:
+                self._companion.stop_dance()
+
+        def failed(error: str) -> None:
+            ended()
+            self._problem(error)
+
+        self._start("Dancing... click him to stop.", lambda _: _play_beat(self._stop), ended, failed)
+        self._companion.dance()
+
+    def _say(self, text: str, spoken: bool, then: Callable[[], None] | None = None) -> None:
+        if then and not spoken:
+            self._stop.clear()
+            then()
         if spoken:
             self._start(
                 "Speaking... press Stop or Esc to interrupt.",
                 lambda worker: self._get_voice().say_until(
                     text, self._stop.is_set, worker.loudness.emit
                 ),
-                lambda _: None,
+                lambda _: then() if then else None,
             )
 
     def _hands_free_clicked(self) -> None:
@@ -943,6 +966,17 @@ def greeting(now: datetime, language: str) -> str:
     if language == "hindi":  # for the Hindi voice
         return ("गुड मॉर्निंग!", "गुड आफ़्टरनून!", "गुड ईवनिंग!")[part]
     return ("Good morning!", "Good afternoon!", "Good evening!")[part]
+
+
+def _play_beat(stop: threading.Event) -> None:
+    import sounddevice as sd
+
+    try:
+        sd.play(drum_loop(BEATS, BEATS_A_MINUTE), RATE)
+    except sd.PortAudioError:
+        pass  # no speaker: he dances without music
+    stop.wait(SECONDS)
+    sd.stop()
 
 
 def _play_ring(stop: threading.Event) -> None:
