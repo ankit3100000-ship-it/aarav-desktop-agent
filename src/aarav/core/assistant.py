@@ -28,8 +28,8 @@ _ASKS_TO_REMEMBER = re.compile(
 
 
 _DANCE = re.compile(
-    r"\bdance\b|\bdans\b|\bnaach|\bnach(?:o|na|ke|kar)?\b|moon ?walk|michael jackson|[डद](?:ां|ाँ|ान्|ैं|ाउ|ाउन्)स"
-    r"|नाच|मूनवॉक|मून वॉक|माइकल जैक्सन",
+    r"\bdance\b|\bdans\b|\bnaach|\bnach(?:o|na|ke|kar)?\b|moon ?walk|michael jackson|[डदतट](?:ां|ाँ|ान्?|ैं|ाउ|ाउन्)स(?!्)"
+    r"|नाच|^\W*ना ?चा?[ओो]\W*$|नाज (?:के|कर) [दल]िखा|मूनवॉक|मून वॉक|माइकल जैक्सन",
     re.IGNORECASE,
 )
 _NO_DANCE = re.compile(  # talk about dancing, and "stop dancing"
@@ -37,6 +37,18 @@ _NO_DANCE = re.compile(  # talk about dancing, and "stop dancing"
     r"|like|love|class|youtube|kholo)\b|मत|नहीं|बंद|कौन|सीख|पसंद|हूँ|हूं|था|थी|वीडियो|यूट्यूब|खोल",
     re.IGNORECASE,
 )
+_WHY_NO_DANCE = re.compile(  # "dance kyun nahi kar rahe" asks for a dance
+    r"\bky(?:u|o)\w*.*\bnah?in?\b|\bnah?in? kar\w* (?:kya|kyu\w*)|\bwhy\b.*(?:not|n't)|क्य[ोूु]\S*.*नहीं",
+    re.IGNORECASE,
+)
+
+
+def wants_dance(text: str) -> bool:
+    if not _DANCE.search(text) or len(text.split()) > 9:
+        return False
+    return not _NO_DANCE.search(text) or bool(_WHY_NO_DANCE.search(text))
+
+
 _DANCE_WORDS = {
     True: ("Watch this!", "Lo phir, dekho!", "लो फिर, देखो!"),
     False: (
@@ -88,7 +100,7 @@ class Assistant:
         if match := _ASKS_TO_REMEMBER.match(text):
             return Turn(text, [], to_remember=match["fact"])
         self._language = language = language_of(text, spoken)
-        if _DANCE.search(text) and not _NO_DANCE.search(text) and len(text.split()) <= 9:
+        if wants_dance(text):
             words = _DANCE_WORDS[self.can_dance][("english", "hinglish", "hindi").index(language)]
             return Turn(text, [], fixed_reply=words, dance=self.can_dance)
         # The order matters: "alarm band karo" and "awaaz band karo" must not mean "stop flirting".

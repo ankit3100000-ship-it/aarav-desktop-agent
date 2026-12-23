@@ -45,8 +45,10 @@ COUPLETS = [
 
 _POETRY = re.compile(
     r"(?=.*(?:sh[ae]*y[ae]*ri|\bshir(?:ee|i)|\bsher\b|\bghazal|शा[यए]री|शेर|ग़ज़ल|गजल))"
-    r"(?=.*(?:s[ua]na|bol|kaho|\btell|\brecite|\bsay\b|\bek aur|another|सु?ना|बोल|कहो|एक और))"
-    r"|^\W*(?:urdu |उर्दू )?(?:sh[ae]*y[ae]*ri|शा[यए]री)(?: please| plz)?\W*$",
+    r"(?=.*(?:s[ua]na|s[ua]n+i|bol|kaho|\btell|\brecite|\bsay\b|\bek aur|another|सु?ना|बोल|कहो|एक और))"
+    r"|^\W*(?:urdu |उर्दू )?(?:sh[ae]*y[ae]*ri|शा[यए]री)(?: please| plz)?\W*$"
+    # As speech recognition writes it: "श्यारी सुनाव", "मुझे शारी सनाव", "एक शीर सुना".
+    r"|(?<!\S)(?:श्?[यएा]+[ािीए]*र[ीि]|श[ीि]र|चारी) (?:\S+ )?[सश][ुू]?न(?:ा|\W|$)",
     re.IGNORECASE | re.DOTALL,
 )
 _ANOTHER = re.compile(r"^\W*(?:ek aur|aur suna\w*|ek or|one more|another(?: one)?|एक और|और सुना\S*)\b", re.I)

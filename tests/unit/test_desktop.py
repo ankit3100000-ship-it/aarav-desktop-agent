@@ -65,6 +65,8 @@ class FakeVoice:
         self.open = False
         return None if should_stop() else self.sentences.pop(0)
 
+    hears_well = True
+
     def understand(self, audio):
         return audio
 

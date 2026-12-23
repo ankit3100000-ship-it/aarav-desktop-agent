@@ -67,6 +67,11 @@ class VoiceManager:
             raise _microphone_error(exc) from exc
         return None
 
+    @property
+    def hears_well(self) -> bool:
+        """False when the graphics card is missing or full, and the small model must do."""
+        return self._transcriber.on_graphics_card
+
     def understand(self, audio: np.ndarray) -> str:
         return self._transcriber.transcribe(audio)
 

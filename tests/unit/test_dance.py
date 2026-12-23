@@ -1,6 +1,8 @@
 import numpy as np
 import pytest
 
+from aarav.core.assistant import wants_dance
+from aarav.mind.charm import Charm
 from aarav.ui.dance import BEAT, BEATS, SECONDS, dancing
 from aarav.ui.motion import Action, Life
 from aarav.voice.beat import RATE, drum_loop
@@ -43,3 +45,28 @@ def test_the_music_is_as_long_as_the_dance_and_not_too_loud():
     music = drum_loop(BEATS, 60 / BEAT)
     assert SECONDS <= len(music) / RATE < SECONDS + 1
     assert 0.3 < np.abs(music).max() <= 0.61
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["dance karo", "क्या तूम तांस कर सती हो?", "ना चाओ", "नाज के दिखाओ", "dance kyun nahi kar rahe", "डांस क्यों नहीं कर रहे?"],
+)
+def test_asking_for_a_dance(text):
+    assert wants_dance(text)
+
+
+@pytest.mark.parametrize(
+    "text", ["dance mat karo", "mujhe dance pasand hai", "मेरे पास आओ", "आज नाश्ता अच्छा था", "इतिहास पढ़ना है", "दास्तान सुनाओ", "मेरे साथ चलो"]
+)
+def test_other_talk_starts_no_dance(text):
+    assert not wants_dance(text)
+
+
+@pytest.mark.parametrize("text", ["श्यारी सुनाव", "मुझे शारी सनाव", "एक शीर सुना", "क्या तुम शयारी सुन सकते हो?", "चारी सुनाव"])
+def test_a_poem_is_understood_when_heard_badly(text):
+    assert Charm().answer(text, "hindi")
+
+
+@pytest.mark.parametrize("text", ["सर सुनो", "मेरी शादी की बात सुनो", "मेरी सारी बात सुनो", "शहर में शोर सुना"])
+def test_other_listening_is_no_poem(text):
+    assert Charm().answer(text, "hindi") is None

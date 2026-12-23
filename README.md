@@ -68,4 +68,6 @@ Change the model in `config/default-settings.yaml`.
 ## Test
 `uv run pytest` for fast tests, `uv run pytest -m live` for tests with the real model.
 `uv run python scripts/voice_check.py` checks speech without using the microphone or speaker.
+`uv run python scripts/my_voice_check.py` records you reading 12 sentences and shows what AARAV heard. The
+recordings stay in `~/.aarav/voice-check`; add `--delete` to remove them.
 Before changing the model, run `uv run python scripts/honesty_check.py <model>`.

@@ -88,6 +88,7 @@ class MainWindow(QMainWindow):
         self._preferences = preferences
         assistant.charm.allowed = preferences.flirting
         self._preferences_path = settings.data_dir / "preferences.json"
+        self._told_hearing = False
         self._voice = None
         self._companion = None  # the 3D character on the desktop
         self._worker: Worker | None = None
@@ -769,8 +770,18 @@ class MainWindow(QMainWindow):
             self._start(
                 "Understanding...",
                 lambda _: self._voice.understand(audio),
-                lambda text: text and self.present and self.send(text, spoken=True),
+                self._heard,
             )
+
+    def _heard(self, text: str) -> None:
+        if not self._voice.hears_well and not self._told_hearing:
+            self._told_hearing = True
+            self._note(
+                "The graphics card is full or not available, so I hear slower and make more mistakes. "
+                "Close games or video programs, then quit and open me again."
+            )
+        if text and self.present:
+            self.send(text, spoken=True)
 
     def _no_hands(self, error: str) -> None:
         self._set_hands_free(False)  # do not try again and again
