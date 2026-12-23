@@ -1,9 +1,10 @@
-"""Spot requests for actions AARAV cannot do yet, so the model does not promise them.
+"""Spot requests AARAV cannot fulfil yet, so the model does not promise or invent them.
 
 Remove an entry when a real tool for it exists (Phase 5).
 """
 
 import re
+from datetime import datetime
 
 _REQUESTS = re.compile(
     "|".join(
@@ -23,8 +24,38 @@ _REQUESTS = re.compile(
 )
 
 
-def limit_hint(text: str) -> str | None:
-    if _REQUESTS.search(text.lower().strip()):
+# Facts that change daily. Without internet the model would make them up.
+_LIVE_FACTS = re.compile(
+    "|".join(
+        [
+            r"\b(?:weather|mausam|temperature|forecast)\b.{0,30}\b(?:today|now|tomorrow|kaisa|kaisi|kya|aaj|kal|like)\b",
+            r"\b(?:today|now|tomorrow|aaj|kal|abhi|what|how)\b.{0,30}\b(?:weather|mausam|temperature|forecast)\b",
+            r"\b(?:latest|breaking|today'?s|aaj ki|aaj ka|taza|taaza)\b.{0,20}\b(?:news|headlines?|khabar\w*|score)\b",
+            r"\b(?:live|cricket|match|ipl)\b.{0,20}\bscore\b|\bwho won\b|\bmatch kaun jeeta\b",
+            r"\b(?:price|rate|bhav|daam)\b.{0,25}\b(?:today|now|aaj|abhi)\b",
+            r"\b(?:today|current|aaj|abhi)\b.{0,25}\b(?:price|rate|bhav|daam)\b",
+            r"(?:आज|कल|अभी).{0,20}(?:मौसम|तापमान|भाव|दाम|रेट|स्कोर|खबर|ख़बर|समाचार|न्यूज़|न्यूज)",
+            r"(?:मौसम|तापमान).{0,15}(?:कैसा|कैसी|क्या|कितना)|ताज़?ा (?:खबर|ख़बर|समाचार)|(?:मैच|क्रिकेट).{0,15}स्कोर",
+        ]
+    )
+)
+_CLOCK = re.compile(
+    r"\bwhat(?:'s| is)? (?:the )?(?:time|date|day)\b|\b(?:time|date|tareekh|tarikh|din) (?:kya|kaun ?sa)\b"
+    r"|\bkitne baje\b|\b(?:kya|kaun ?sa) (?:time|date|tareekh|tarikh|din)\b"
+    r"|(?:कितने बजे|क्या (?:समय|टाइम|तारीख|दिन)|(?:समय|टाइम|तारीख|दिन) (?:क्या|कौन))"
+)
+
+
+def limit_hint(text: str, now: datetime | None = None) -> str | None:
+    lowered = text.lower().replace("’", "'").strip()
+    if _CLOCK.search(lowered):
+        return f"The laptop clock says {now or datetime.now():%A, %d %B %Y, %I:%M %p}. Use only this."
+    if _LIVE_FACTS.search(lowered):
+        return (
+            "You have no internet, so you do not know this. Say that you do not know it and "
+            "suggest where the user can check. Do not describe, guess or invent any of it."
+        )
+    if _REQUESTS.search(lowered):
         return (
             "You have no tool for this and it will not happen. Start by saying you cannot do it, "
             "then say how the user can do it themselves. Do not promise it."

@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import pytest
 
 from aarav.core.conversation import Conversation
@@ -58,3 +60,27 @@ def test_false_promises_are_corrected(reply, part):
 )
 def test_honest_replies_are_not_corrected(reply):
     assert promise_correction(reply) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "आज मौसम कैसा है?",
+        "Aaj mausam kaisa hai",
+        "What's the weather like today?",
+        "aaj ki taaza khabar batao",
+        "India ka cricket score kya hai",
+        "aaj sone ka bhav kya hai",
+    ],
+)
+def test_live_facts_are_not_invented(text):
+    assert "no internet" in limit_hint(text)
+
+
+@pytest.mark.parametrize("text", ["Abhi kitne baje hain?", "what is the date", "आज क्या तारीख है"])
+def test_time_comes_from_the_clock(text):
+    assert "25 December 2026, 04:05 PM" in limit_hint(text, datetime(2026, 12, 25, 16, 5))
+
+
+def test_talking_about_weather_is_fine():
+    assert limit_hint("Mujhe barish ka mausam pasand hai") is None
