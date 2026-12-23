@@ -26,7 +26,10 @@ def run(monkeypatch, tmp_path):
     database = MemoryDatabase(tmp_path / "m.db")
     memory = MemoryManager(database, "default", 800)
 
-    def go(inputs, replies=()):
+    def no_voice():
+        raise RuntimeError("no voice in this test")
+
+    def go(inputs, replies=(), load_voice=no_voice):
         lines = iter(inputs)
 
         def fake_input(_prompt):
@@ -37,7 +40,7 @@ def run(monkeypatch, tmp_path):
 
         monkeypatch.setattr("builtins.input", fake_input)
         client = FakeClient(replies)
-        ChatSession(client, Conversation("sys", 1000), memory, tmp_path).run()
+        ChatSession(client, Conversation("sys", 1000), memory, tmp_path, load_voice).run()
         return client.seen
 
     go.memory = memory
@@ -121,3 +124,54 @@ def test_export_and_bad_commands(run, capsys):
     assert len(list(run.dir.glob("aarav-memory-*.json"))) == 1
     out = capsys.readouterr().out
     assert "[Not done]" in out and "Nothing changed" in out and "Unknown command" in out
+
+
+class FakeVoice:
+    def __init__(self, heard=(), broken=False):
+        self.heard, self.broken, self.listened, self.spoken = iter(heard), broken, 0, []
+
+    def listen(self):
+        self.listened += 1
+        if self.broken:
+            raise RuntimeError("no microphone")
+        return next(self.heard)
+
+    def say(self, text):
+        self.spoken.append(text)
+
+
+def test_microphone_is_used_only_in_voice_mode_after_enter(run):
+    voice = FakeVoice(["नमस्ते", ""])
+    seen = run(["", "typed", "/voice", "", "", "/voice", ""], ["A", "नमस्ते जी"], lambda: voice)
+    assert voice.listened == 2
+    assert voice.spoken == ["नमस्ते जी"]
+    assert len(seen) == 2 and "नमस्ते" in seen[1][-1]
+
+
+def test_crisis_reply_is_also_spoken(run):
+    voice = FakeVoice(["मुझे जीने का मन नहीं करता"])
+    assert run(["/voice", ""], [], lambda: voice) == []
+    assert "14416" in voice.spoken[0]
+
+
+def test_voice_failures_do_not_end_the_chat(run, capsys):
+    assert len(run(["/voice", "hello"])) == 1  # voice cannot load
+    assert len(run(["/voice", "", "hello"], [], lambda: FakeVoice(broken=True))) == 1
+    assert "no microphone" in capsys.readouterr().out
+
+
+def test_spoken_memory_still_needs_a_yes(run):
+    run(["/voice", "", "no"], [], lambda: FakeVoice(["याद रखना कि मुझे चाय पसंद है"]))
+    assert run.memory.all() == []
+
+
+def test_false_promise_is_corrected_on_screen_and_aloud(run, capsys):
+    voice = FakeVoice()
+    run(["/voice", "dawai ka dhyan rakhna"], ["Main yaad dila dunga."], lambda: voice)
+    assert "nahi kar sakta" in capsys.readouterr().out
+    assert "nahi kar sakta" in voice.spoken[0]
+
+
+def test_misheard_ki_is_removed_from_memory(run):
+    run(["याद रखना की मुझे चाय पसंद है", "yes"])
+    assert run.memory.all()[0].content == "मुझे चाय पसंद है"

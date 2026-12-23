@@ -1,0 +1,69 @@
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from aarav.core.config import load_settings
+from aarav.core.language import reply_hint
+from aarav.voice import speech_input, speech_output
+from aarav.voice.speech_output import Speaker, speakable
+from aarav.voice.voice_manager import VoiceError, VoiceManager
+
+
+def test_code_emoji_and_markdown_are_not_spoken():
+    assert speakable("**नमस्ते** 😊\n```python\nprint(1)\n```") == "नमस्ते"
+
+
+def test_helplines_are_read_digit_by_digit():
+    assert speakable("112 या 14416") == "1, 1, 2 या 1, 4, 4, 1, 6"
+    assert speakable("2112 रुपये") == "2112 रुपये"
+
+
+def test_hinglish_reply_is_devanagari_when_spoken():
+    assert "Devanagari" in reply_hint("kya haal hai", spoken=True)
+    assert "Hinglish" in reply_hint("kya haal hai")
+
+
+@pytest.mark.parametrize(
+    ("scores", "expected"),
+    [([("ur", 0.6), ("hi", 0.3), ("en", 0.05)], "hi"), ([("cy", 0.5), ("en", 0.3)], "en")],
+)
+def test_only_hindi_or_english_is_used(scores, expected):
+    info = SimpleNamespace(all_language_probs=scores)
+    assert speech_input._hindi_or_english(info) == expected
+
+
+def test_recording_is_limited_and_closes_the_microphone(monkeypatch):
+    state = {}
+
+    class FakeStream:
+        def __init__(self, *_args, callback, **_kwargs):
+            self.callback = callback
+
+        def __enter__(self):
+            state["open"] = True
+            for _ in range(5):
+                self.callback(np.ones((8000, 1), np.float32), 8000, None, None)
+
+        def __exit__(self, *_):
+            state["open"] = False
+
+    monkeypatch.setattr(speech_input.sd, "InputStream", FakeStream)
+    audio = speech_input.record(lambda: None, max_seconds=1)
+    assert len(audio) == 16_000 and state["open"] is False
+
+
+def test_speech_stops_when_interrupted(monkeypatch):
+    calls = []
+    monkeypatch.setattr(speech_output.sd, "play", lambda *_: calls.append("play"))
+    monkeypatch.setattr(speech_output.sd, "stop", lambda: calls.append("stop"))
+    speaker = Speaker.__new__(Speaker)
+    speaker.synthesize = lambda _: iter([(np.zeros(22050 * 60), 22050)] * 3)
+    answers = iter([False, False, True])
+    assert speaker.say("x", lambda: next(answers)) is False
+    assert calls == ["play", "stop"]
+
+
+def test_missing_models_are_explained(tmp_path):
+    with pytest.raises(VoiceError, match="download_voice_models"):
+        VoiceManager(load_settings().voice, tmp_path)

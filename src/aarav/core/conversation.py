@@ -12,15 +12,16 @@ class Conversation:
         self._max_chars = max_history_chars
         self._history: list[Message] = []
 
-    def messages_for(self, user_text: str, notes: str = "") -> list[Message]:
+    def messages_for(self, user_text: str, notes: str = "", spoken: bool = False) -> list[Message]:
         """Messages to send for a new user turn. History is not changed yet.
 
         notes: saved memories for this turn only; they are never added to the history.
+        spoken: the reply will be read aloud.
         """
         system = self._system
         if notes:
             system = {"role": "system", "content": f"{system['content']}\n{notes}"}
-        hints = " ".join(h for h in (limit_hint(user_text), reply_hint(user_text)) if h)
+        hints = " ".join(h for h in (limit_hint(user_text), reply_hint(user_text, spoken)) if h)
         content = f"{user_text}\n\n({hints})" if hints else user_text
         return [system, *self._history, {"role": "user", "content": content}]
 

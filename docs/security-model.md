@@ -7,6 +7,9 @@
 - Memory is saved only after a yes. Passwords, PINs, long ID or card numbers and mental-health
   details are refused. Profiles are separated in every database query.
 - Deleted memories are overwritten in the database file, and the current chat is cleared.
+- The microphone opens only after Enter in voice mode and closes on the next Enter. At most 60
+  seconds are kept. Audio stays in RAM and is never written to disk or sent anywhere.
+- Replies are checked too: a promise to act (alarm, message) gets an automatic correction.
 - Conversations live in RAM only and are never logged by AARAV.
 - No API keys or secrets are used.
 - Possible self-harm language gets a fixed reply with helplines (112, Tele-MANAS 14416) from code;
@@ -17,6 +20,7 @@
 - Profiles have no password. They prevent mix-ups, not a determined person.
 - Deleting a memory does not delete files exported earlier.
 - The sensitive-text check matches known words and will miss some private information.
+- Speech recognition makes spelling mistakes, so a spoken crisis message or request can be missed.
 - The crisis check matches known phrases. It will miss indirect or unusual wording.
 - After the fixed crisis reply, the next message goes to the model unless it also matches.
   Its follow-up replies are not reliable.

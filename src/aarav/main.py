@@ -29,7 +29,13 @@ def main() -> int:
             f"{len(memory.all())} memories saved. Type /help for commands."
         )
         conversation = Conversation(SYSTEM_PROMPT, settings.max_history_chars)
-        ChatSession(client, conversation, memory, settings.data_dir).run()
+
+        def load_voice():
+            from aarav.voice.voice_manager import VoiceManager
+
+            return VoiceManager(settings.voice, settings.data_dir / "models")
+
+        ChatSession(client, conversation, memory, settings.data_dir, load_voice).run()
         return 0
     except (ConfigError, BrainError) as exc:
         print(f"[Problem] {exc}")

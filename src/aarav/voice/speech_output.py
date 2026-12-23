@@ -1,0 +1,94 @@
+"""Text-to-speech: Piper for Hindi, the built-in Windows voice for English. Can be stopped."""
+
+import io
+import re
+import subprocess
+import time
+import wave
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+import numpy as np
+import sounddevice as sd
+from piper_tts import PiperVoice, SynthesisConfig
+
+_CODE = re.compile(r"```.*?(?:```|$)", re.DOTALL)
+_HELPLINE = re.compile(r"\b(?:1800-891-4416|14416|112)\b")
+_DEVANAGARI = re.compile(r"[\u0900-\u097F]")
+_NOT_SPOKEN = re.compile(r"[*_#`~|\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]")
+
+
+# A fixed script: the text arrives on standard input, so it can never run as a command.
+_WINDOWS_SPEECH = """
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Speech
+$in = New-Object IO.StreamReader([Console]::OpenStandardInput(), [Text.Encoding]::UTF8)
+$text = $in.ReadToEnd()
+$voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+$voice.SelectVoiceByHints('Male', 'Adult', 0, 'en-US')
+$voice.Rate = RATE
+$wav = New-Object IO.MemoryStream
+$voice.SetOutputToWaveStream($wav)
+$voice.Speak($text)
+$out = [Console]::OpenStandardOutput()
+$wav.WriteTo($out)
+$out.Flush()
+"""
+
+
+def speakable(text: str) -> str:
+    """Remove what should be seen but not heard, and read helplines digit by digit."""
+    text = _CODE.sub(" ", text)
+    text = _HELPLINE.sub(lambda m: ", ".join(m[0].replace("-", "")), text)
+    text = _NOT_SPOKEN.sub("", text)
+    return re.sub(r"[ \t]+", " ", text).strip()
+
+
+class Speaker:
+    def __init__(self, voice_file: Path, speed: float) -> None:
+        self._voice = PiperVoice.load(voice_file)
+        self._config = SynthesisConfig(length_scale=1 / speed)
+        self._windows_rate = max(-10, min(10, round((speed - 1) * 10)))
+
+    def synthesize(self, text: str) -> Iterator[tuple[np.ndarray, int]]:
+        """Yield (samples, sample rate) piece by piece."""
+        text = speakable(text)
+        if not text:
+            return
+        if _DEVANAGARI.search(text):
+            for chunk in self._voice.synthesize(text, self._config):
+                yield chunk.audio_float_array, chunk.sample_rate
+        else:  # the Hindi voice cannot pronounce English clearly
+            yield _windows_speech(text, self._windows_rate)
+
+    def say(self, text: str, should_stop: Callable[[], bool]) -> bool:
+        """Speak the text. Returns False if it was interrupted."""
+        try:
+            for samples, rate in self.synthesize(text):
+                if should_stop():
+                    return False
+                sd.play(samples, rate)
+                end = time.monotonic() + len(samples) / rate + 0.1
+                while time.monotonic() < end:
+                    if should_stop():
+                        return False
+                    time.sleep(0.03)
+            return True
+        finally:
+            sd.stop()
+
+
+def _windows_speech(text: str, rate: int) -> tuple[np.ndarray, int]:
+    result = subprocess.run(
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+         _WINDOWS_SPEECH.replace("RATE", str(rate))],
+        input=text.encode("utf-8"),
+        capture_output=True,
+        timeout=30,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )  # fmt: skip
+    if result.returncode != 0:
+        raise RuntimeError("The Windows English voice failed.")
+    with wave.open(io.BytesIO(result.stdout)) as wav:
+        samples = np.frombuffer(wav.readframes(wav.getnframes()), np.int16)
+        return samples.astype(np.float32) / 32768, wav.getframerate()

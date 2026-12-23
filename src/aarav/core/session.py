@@ -1,15 +1,22 @@
 """One terminal session: handles commands, memory approval and replies."""
 
 import re
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from aarav.brain.ollama_client import BrainError, OllamaClient
 from aarav.core.conversation import Conversation
+from aarav.core.limits import promise_correction
 from aarav.memory.memory_manager import MemoryManager, MemoryRefused
 from aarav.mind.safety import crisis_reply
 
+if TYPE_CHECKING:  # the voice libraries are slow to load, so only /voice imports them
+    from aarav.voice.voice_manager import VoiceManager
+
 HELP = """\
+/voice              turn voice on or off. When on: Enter = talk, any key = stop AARAV speaking
 /remember <text>    save something (you can add a type, e.g. /remember preference: chai pasand hai)
 /memory             see everything saved
 /edit <no.> <text>  change a memory
@@ -21,7 +28,7 @@ HELP = """\
 
 _ASKS_TO_REMEMBER = re.compile(
     r"^(?:please |aarav,? )*(?:(?:ye |yeh )?yaad (?:rakhna|rakho|rakhiye|rakhiyega|rakh lo|rakh lena)"
-    r"|remember that|(?:ये |यह )?याद (?:रखना|रखो|रखिए|रख लो))[\s,:]*(?:ki |कि )?(?P<fact>\S.*)$",
+    r"|remember that|(?:ये |यह )?याद (?:रखना|रखो|रखिए|रख लो))[\s,:]*(?:ki |कि |की )?(?P<fact>\S.*)$",
     re.IGNORECASE | re.DOTALL,
 )
 _YES = {"y", "yes", "haan", "han", "ha", "haa", "ji", "haan ji", "हाँ", "हां", "जी"}
@@ -34,30 +41,71 @@ class ChatSession:
         conversation: Conversation,
         memory: MemoryManager,
         export_dir: Path,
+        load_voice: Callable[[], "VoiceManager"],
     ) -> None:
         self._client = client
         self._chat = conversation
         self._memory = memory
         self._export_dir = export_dir
+        self._load_voice = load_voice
+        self._voice: VoiceManager | None = None
         self._private = False
 
     def run(self) -> None:
         while True:
             try:
-                text = input("\nYou: ").strip()
+                text = input(self._prompt()).strip()
                 if text.lower() in {"/exit", "/quit"}:
                     break
                 if text:
                     self.handle(text)
+                elif self._voice:
+                    self._talk()
             except (EOFError, KeyboardInterrupt):
                 break
         print("\nAARAV: Phir milte hain!")
+
+    def _prompt(self) -> str:
+        return "\nYou (type, or Enter to talk): " if self._voice else "\nYou: "
+
+    def _talk(self) -> None:
+        try:
+            text = self._voice.listen()
+        except Exception as exc:
+            print(f"[Voice problem] {exc}")
+            return
+        if text:
+            print(f"You said: {text}")
+            self.handle(text)
+        else:
+            print("I did not hear any words. Press Enter to try again.")
+
+    def _say(self, text: str) -> None:
+        if self._voice:
+            try:
+                self._voice.say(text)
+            except Exception as exc:  # the text is already on screen, so keep chatting
+                print(f"[Voice problem] {exc}")
+
+    def _toggle_voice(self, _: str) -> None:
+        if self._voice:
+            self._voice = None
+            print("Voice is OFF.")
+            return
+        print("Loading voice...")
+        try:
+            self._voice = self._load_voice()
+        except Exception as exc:
+            print(f"[Voice problem] {exc}")
+            return
+        print("Voice is ON. The microphone opens only after you press Enter on an empty line.")
 
     def handle(self, text: str) -> None:
         if text.startswith("/"):
             name, _, argument = text.partition(" ")
             command = {
                 "/help": lambda _: print(HELP),
+                "/voice": self._toggle_voice,
                 "/new": self._new,
                 "/remember": self._remember,
                 "/memory": self._show,
@@ -77,6 +125,7 @@ class ChatSession:
         elif fixed := crisis_reply(text):  # never leave this to the model
             print(f"AARAV: {fixed}")
             self._chat.record(text, fixed)
+            self._say(fixed)
         elif match := _ASKS_TO_REMEMBER.match(text):
             try:
                 self._remember(match["fact"])
@@ -88,14 +137,20 @@ class ChatSession:
     def _answer(self, text: str) -> None:
         """Print one reply. Only finished replies are added to the history."""
         notes = "" if self._private else self._memory.prompt_text(text)
+        spoken = self._voice is not None
         print("AARAV: ", end="", flush=True)
         parts: list[str] = []
         try:
-            for piece in self._client.stream_chat(self._chat.messages_for(text, notes)):
+            for piece in self._client.stream_chat(self._chat.messages_for(text, notes, spoken)):
                 parts.append(piece)
                 print(piece, end="", flush=True)
             print()
-            self._chat.record(text, "".join(parts))
+            reply = "".join(parts)
+            if correction := promise_correction(reply):
+                print(f"AARAV: {correction}")
+                reply = f"{reply}\n{correction}"
+            self._chat.record(text, reply)
+            self._say(reply)
         except BrainError as exc:
             print(f"\n[Problem] {exc}")
         except KeyboardInterrupt:

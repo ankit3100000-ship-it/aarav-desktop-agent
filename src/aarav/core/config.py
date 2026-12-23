@@ -34,11 +34,20 @@ class BrainSettings:
 
 
 @dataclass(frozen=True)
+class VoiceSettings:
+    voice_file: str
+    speed: float
+    max_record_seconds: float
+    cpu_threads: int
+
+
+@dataclass(frozen=True)
 class Settings:
     brain: BrainSettings
     max_history_chars: int
     max_memory_chars: int
     data_dir: Path
+    voice: VoiceSettings
 
 
 def load_settings(path: Path = DEFAULT_PATH) -> Settings:
@@ -49,6 +58,7 @@ def load_settings(path: Path = DEFAULT_PATH) -> Settings:
             max_history_chars=int(data["conversation"]["max_history_chars"]),
             max_memory_chars=int(data["memory"]["max_prompt_chars"]),
             data_dir=Path(data["memory"]["data_dir"]).expanduser(),
+            voice=VoiceSettings(**data["voice"]),
         )
     except (OSError, yaml.YAMLError, KeyError, TypeError, ValueError) as exc:
         raise ConfigError(f"Could not read settings from {path}: {exc}") from exc

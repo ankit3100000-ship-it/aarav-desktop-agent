@@ -12,12 +12,17 @@ _HINGLISH = set(
 )
 
 
-def reply_hint(text: str) -> str | None:
-    """A short instruction for the model, or None when the text is too short to tell."""
+def reply_hint(text: str, spoken: bool = False) -> str | None:
+    """A short instruction for the model, or None when the text is too short to tell.
+
+    spoken: the reply will be read aloud. The Hindi voice needs Devanagari, not Hinglish.
+    """
     if _DEVANAGARI.search(text):
         return "Reply only in simple Hindi, in Devanagari."
     words = re.findall(r"[a-z]+", text.lower())
     if any(word in _HINGLISH for word in words):
+        if spoken:
+            return "Reply only in simple everyday Hindi, in Devanagari."
         return "Reply only in natural Hinglish, in English letters."
     if len(words) >= 3:
         return "Reply only in English, even if the notes are in Hindi."

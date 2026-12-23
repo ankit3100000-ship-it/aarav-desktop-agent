@@ -8,6 +8,7 @@ decisions simply (Hinglish is welcome) and work in small, tested steps.
 - Run: `uv run aarav`
 - Fast tests: `uv run pytest`
 - Real-model tests: `uv run pytest -m live`
+- Voice check (no mic, no sound): `uv run python scripts/voice_check.py`
 - Quality and speed check: `uv run python scripts/quality_check.py [model]`
 
 ## Rules
