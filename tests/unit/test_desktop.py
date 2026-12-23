@@ -5,7 +5,10 @@ import time
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
+from PySide6.QtCore import QObject, QPoint, Signal
 from PySide6.QtWidgets import QApplication, QLabel
+
+from test_avatar_file import write_vrm
 
 from aarav.brain.ollama_client import BrainError
 from aarav.core.assistant import Assistant
@@ -413,3 +416,126 @@ def test_reply_is_kept_when_the_speaker_breaks(window):
     wait(lambda: not window.busy)
     assert "ok" in shown(window) and "no speaker" in shown(window)
     assert window._assistant.client.seen
+
+
+# ---------- the 3D character on the desktop ----------
+
+
+class FakeCompanion(QObject):
+    clicked = Signal()
+    sign_clicked = Signal()
+    menu_wanted = Signal(QPoint)
+    failed = Signal(str)
+
+    def __init__(self, character):
+        super().__init__()
+        self.said, self.moods, self.signs, self.shown, self.roaming = [], [], [], False, None
+
+    def appear(self):
+        self.shown = True
+
+    def leave(self):
+        self.shown = False
+
+    def set_mood(self, mood):
+        self.moods.append(mood)
+
+    def set_loudness(self, loudness):
+        self.moods.append(loudness)
+
+    def set_microphone(self, is_open, hands_free):
+        self.signs.append((is_open, hands_free))
+
+    def set_roaming(self, on):
+        self.roaming = on
+
+    def say(self, text):
+        self.said.append(text)
+
+
+@pytest.fixture
+def companion(window, monkeypatch, tmp_path):
+    monkeypatch.setattr("aarav.ui.companion.Companion", FakeCompanion)
+    write_vrm(tmp_path / "character.glb")
+    window.hide()
+    window._voice = FakeVoice()
+    window.start()
+    yield window._companion
+    window._set_hands_free(False)
+
+
+def test_without_a_character_file_the_window_opens(window):
+    window.hide()
+    window.start()
+    assert window.isVisible() and window._companion is None
+
+
+def test_the_character_comes_without_a_window(window, companion):
+    assert companion.shown and not window.isVisible()
+    assert "right-click" in companion.said[-1]
+
+
+def test_talking_hands_free_with_only_the_character(window, companion):
+    companion.sign_clicked.emit()
+    wait(lambda: window._voice.open)
+    assert companion.signs[-1] == (True, True)
+    window._voice.sentences.append("kaise ho")
+    wait(lambda: window._voice.spoken == ["ok"] and window._voice.open)
+    assert "Aap: kaise ho" in companion.said and "ok" in companion.said
+    assert 0.8 in companion.moods and Mood.THINKING in companion.moods
+    companion.sign_clicked.emit()
+    assert not window._voice.open and companion.signs[-1] == (False, False)
+
+
+def test_closing_the_chat_window_keeps_him_and_the_talk(window, companion):
+    window.show_window()
+    window._hands_free.click()
+    wait(lambda: window._voice.open)
+    window.close()
+    assert not window.isVisible() and companion.shown and window._voice.open
+
+
+def test_no_speech_bubble_while_the_chat_window_shows_the_text(window, companion):
+    window.show_window()
+    before = len(companion.said)
+    type_and_send(window, "hello")
+    wait(lambda: not window.busy)
+    assert len(companion.said) == before
+
+
+def test_sending_him_away_closes_the_microphone_when_the_window_is_hidden_too(window, companion):
+    companion.sign_clicked.emit()
+    wait(lambda: window._voice.open)
+    window._on_desktop_clicked()
+    assert window.isVisible() and window._companion is None and not companion.shown
+    assert Preferences.load(window._preferences_path).on_desktop is False
+    window.close()
+    assert not window._voice.open
+
+
+def test_a_character_that_cannot_be_shown_opens_the_window(window, companion):
+    companion.failed.emit("no 3D")
+    assert window.isVisible() and window._companion is None and "no 3D" in shown(window)
+
+
+def test_a_damaged_character_file_opens_the_window(window, tmp_path):
+    (tmp_path / "character.glb").write_bytes(b"nonsense" * 5)
+    window.hide()
+    window.start()
+    assert window.isVisible() and "not a VRM" in shown(window)
+
+
+def test_walking_choice_is_remembered(window, companion):
+    assert companion.roaming is True
+    window._roaming_clicked()
+    assert companion.roaming is False
+    assert Preferences.load(window._preferences_path).roaming is False
+
+
+def test_changing_the_character(window, companion, tmp_path):
+    window._use_character(write_vrm(tmp_path / "new.vrm", version=0))
+    assert window._companion is not companion and window._companion.shown
+    kept = window._companion
+    (tmp_path / "bad.vrm").write_bytes(b"nonsense" * 5)
+    window._use_character(tmp_path / "bad.vrm")
+    assert window._companion is kept and "not a VRM" in kept.said[-1]

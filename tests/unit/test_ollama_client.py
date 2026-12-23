@@ -68,3 +68,41 @@ def test_ready_check():
         client_for(lambda r: httpx.Response(200, json={"models": []})).check_ready()
     with pytest.raises(BrainError, match="not running"):
         client_for(raise_error(httpx.ConnectError)).check_ready()
+
+
+CRASH = "llama-server process has terminated: exit status 0xc0000409"
+
+
+def test_a_model_that_crashes_while_starting_is_tried_once_more():
+    answers = [
+        httpx.Response(500, json={"error": CRASH}),
+        ndjson({"message": {"content": "ok"}}, {"done": True}),
+    ]
+    client = client_for(lambda request: answers.pop(0))
+    assert "".join(client.stream_chat(MESSAGES)) == "ok"
+
+
+def test_repeated_crashes_give_a_clear_reason():
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(500, json={"error": CRASH})
+
+    with pytest.raises(BrainError, match="graphics card is full"):
+        list(client_for(handler).stream_chat(MESSAGES))
+    assert len(calls) == 2
+
+
+def test_a_reply_that_has_begun_is_not_said_twice():
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        return ndjson({"message": {"content": "half"}}, {"error": CRASH})
+
+    seen = []
+    with pytest.raises(BrainError):
+        for text in client_for(handler).stream_chat(MESSAGES):
+            seen.append(text)
+    assert seen == ["half"] and len(calls) == 1

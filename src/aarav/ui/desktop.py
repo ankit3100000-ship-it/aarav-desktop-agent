@@ -5,13 +5,15 @@ import sys
 import threading
 from collections.abc import Callable, Iterator
 from dataclasses import replace
+from pathlib import Path
 
-from PySide6.QtCore import QLockFile, Qt, QTimer, Slot
+from PySide6.QtCore import QLockFile, QPoint, Qt, QTimer, Slot
 from PySide6.QtGui import QAction, QCloseEvent, QResizeEvent
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import (
     QApplication,
     QBoxLayout,
+    QFileDialog,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -33,6 +35,7 @@ from aarav.core.personality import SYSTEM_PROMPT
 from aarav.core.preferences import Preferences
 from aarav.memory.database import MemoryDatabase
 from aarav.memory.memory_manager import MemoryManager
+from aarav.ui import avatar_file
 from aarav.ui.character import Character, Mood
 from aarav.ui.dialogs import MemoryDialog, SettingsDialog, confirm_and_save
 from aarav.ui.style import STYLE, app_icon, avatar
@@ -72,6 +75,7 @@ class MainWindow(QMainWindow):
         self._preferences = preferences
         self._preferences_path = settings.data_dir / "preferences.json"
         self._voice = None
+        self._companion = None  # the 3D character on the desktop
         self._worker: Worker | None = None
         self._stop = threading.Event()  # stops recording, thinking or speaking
         self._recording = False
@@ -199,22 +203,156 @@ class MainWindow(QMainWindow):
     def _build_tray(self) -> None:
         self._tray = QSystemTrayIcon(app_icon(), self)
         self._tray.setToolTip("AARAV")
-        menu = QMenu(self)
-        for text, action in (
-            ("Open AARAV", self.show_window), ("Stop speaking", self.stop), ("Quit", self.quit),
-        ):  # fmt: skip
-            item = QAction(text, menu)
-            item.triggered.connect(lambda _=False, run=action: run())
-            menu.addAction(item)
-        self._tray.setContextMenu(menu)
+        self._menu = self._build_menu()
+        self._tray.setContextMenu(self._menu)
         self._tray.activated.connect(
             lambda reason: reason == QSystemTrayIcon.ActivationReason.Trigger and self.show_window()
         )
         self._tray.show()
 
+    def _build_menu(self) -> QMenu:
+        """The same menu for the tray icon and for a right-click on the 3D character."""
+        menu = QMenu(self)
+
+        def add(text: str, action: Callable[[], None], checkable: bool = False) -> QAction:
+            item = QAction(text, menu, checkable=checkable)
+            item.triggered.connect(lambda _=False: action())
+            menu.addAction(item)
+            return item
+
+        add("Chat", self.show_window)
+        add("Stop speaking", self.stop)
+        menu.addSeparator()
+        hands_free = add("Hands-free (just speak)", self._hands_free_clicked, True)
+        desktop = add("On the desktop", self._on_desktop_clicked, True)
+        roaming = add("Walk around", self._roaming_clicked, True)
+        menu.addSeparator()
+        when_free = [
+            add("Memory", self._open_memory),
+            add("Settings", self._open_settings),
+            add("Change 3D character...", self._choose_character),
+        ]
+        menu.addSeparator()
+        add("Quit", self.quit)
+
+        def refresh() -> None:
+            hands_free.setChecked(self._preferences.hands_free)
+            desktop.setChecked(self._companion is not None)
+            roaming.setChecked(self._preferences.roaming)
+            roaming.setEnabled(self._companion is not None)
+            for item in when_free:
+                item.setEnabled(not self.busy)
+
+        menu.aboutToShow.connect(refresh)
+        return menu
+
+    # ---------- the 3D character on the desktop ----------
+
+    @property
+    def present(self) -> bool:
+        """Can the owner see AARAV? He never listens while he is hidden."""
+        return self.isVisible() or self._companion is not None
+
+    def start(self) -> None:
+        """Show the 3D character if there is one, or else the window."""
+        if not (self._preferences.on_desktop and self._show_companion()):
+            self.show()
+        elif self._preferences.hands_free:
+            self._caption("Namaste! Bas boliye, main sun raha hoon.")
+        else:
+            self._caption(
+                "Namaste! Mere upar 'Mic band hai' par click kijiye, phir bas boliye. "
+                "Baaki options ke liye mujh par right-click kijiye."
+            )
+
+    def _show_companion(self) -> bool:
+        character = self._settings.data_dir / avatar_file.FILE_NAME
+        if self._companion is not None or not character.exists():
+            return self._companion is not None
+        try:
+            from aarav.ui.companion import Companion
+
+            companion = Companion(character)
+        except (avatar_file.AvatarError, ImportError) as exc:
+            self._problem(str(exc))
+            return False
+        companion.clicked.connect(self._character_clicked)
+        companion.sign_clicked.connect(self._hands_free_clicked)
+        companion.menu_wanted.connect(self._show_menu)
+        companion.failed.connect(self._companion_failed)
+        companion.set_roaming(self._preferences.roaming)
+        self._companion = companion
+        companion.appear()
+        self._show_state(self._status.text())
+        return True
+
+    def _hide_companion(self) -> None:
+        if self._companion is not None:
+            self._companion.leave()
+            self._companion.deleteLater()
+            self._companion = None
+
+    @Slot(QPoint)
+    def _show_menu(self, place: QPoint) -> None:
+        self._menu.popup(place)
+
+    @Slot(str)
+    def _companion_failed(self, error: str) -> None:
+        self._hide_companion()
+        self.show_window()
+        self._problem(error)
+
+    def _on_desktop_clicked(self) -> None:
+        if self._companion is not None:
+            self._preferences.on_desktop = False
+            self._hide_companion()
+            self.show_window()  # so that he does not just disappear
+        elif (self._settings.data_dir / avatar_file.FILE_NAME).exists():
+            self._preferences.on_desktop = True
+            self._show_companion()
+        else:
+            self._choose_character()
+        self._save_preferences()
+
+    def _roaming_clicked(self) -> None:
+        self._preferences.roaming = not self._preferences.roaming
+        if self._companion is not None:
+            self._companion.set_roaming(self._preferences.roaming)
+        self._save_preferences()
+
+    def _choose_character(self) -> None:
+        name, _ = QFileDialog.getOpenFileName(
+            self, "Choose a character made in VRoid Studio", "", "VRM character (*.vrm)"
+        )
+        if name:
+            self._use_character(Path(name))
+
+    def _use_character(self, source: Path) -> None:
+        try:
+            avatar_file.install(source, self._settings.data_dir)
+        except (avatar_file.AvatarError, OSError) as exc:
+            self._problem(str(exc))
+            return
+        self._hide_companion()
+        self._preferences.on_desktop = True
+        self._save_preferences()
+        self._show_companion()
+
+    def _caption(self, text: str) -> None:
+        """The chat window shows every message, so he needs a speech bubble only without it."""
+        if self._companion is not None and not self.isVisible():
+            self._companion.say(text)
+
+    def _set_mood(self, mood: Mood) -> None:
+        self._character.set_mood(mood)
+        if self._companion is not None:
+            self._companion.set_mood(mood)
+
     # ---------- messages ----------
 
     def _bubble(self, text: str, kind: str) -> Bubble:
+        if text != "...":
+            self._caption(f"Aap: {text}" if kind == "user" else text)
         label = Bubble(text, kind)
         row = QHBoxLayout()
         if kind == "user":
@@ -272,9 +410,11 @@ class MainWindow(QMainWindow):
         self._tray.setIcon(app_icon(listening=microphone_open))
         self._mic.style().polish(self._mic)
         self._stop_button.setEnabled(self.busy and not self._recording)
-        self._character.set_mood(
+        self._set_mood(
             Mood.LISTENING if microphone_open else Mood.THINKING if self.busy else Mood.IDLE
         )
+        if self._companion is not None:
+            self._companion.set_microphone(microphone_open, hands_free)
 
     def _start(
         self,
@@ -310,6 +450,8 @@ class MainWindow(QMainWindow):
         if self.sender() is self._worker:
             self._status.setText("Speaking... press Stop or Esc to interrupt.")
             self._character.set_loudness(loudness)
+            if self._companion is not None:
+                self._companion.set_loudness(loudness)
 
     @Slot(object)
     def _work_succeeded(self, value: object) -> None:
@@ -415,6 +557,7 @@ class MainWindow(QMainWindow):
         def piece(text: str) -> None:
             parts.append(text)
             label.setText("".join(parts).strip())
+            self._caption(label.text())
             label.fit(self._bubble_limit())
 
         def done(result: object) -> None:
@@ -462,9 +605,9 @@ class MainWindow(QMainWindow):
         self._set_hands_free(not self._preferences.hands_free)
         if self._preferences.hands_free:
             self._note(
-                "Hands-free is on: the microphone stays open while this window is open, and "
-                "AARAV answers anything he hears, also a TV. Audio is never saved. "
-                "Press Stop listening at any time. Click AARAV to stop his speech."
+                "Hands-free is on: the microphone is open while you can see AARAV. He answers "
+                "anything he hears, also a TV. Audio is never saved. Click the red sign to "
+                "close it, or AARAV to stop his speech."
             )
             self._listen_hands_free()
         else:
@@ -481,7 +624,7 @@ class MainWindow(QMainWindow):
         """Open the microphone if hands-free is on and AARAV is doing nothing else."""
         if not self._preferences.hands_free or self._worker or self._quitting:
             return
-        if not self.isVisible():  # never listen while hidden in the tray
+        if not self.present:  # never listen while hidden in the tray
             return
         if self._voice is None:
             self._start(
@@ -497,11 +640,11 @@ class MainWindow(QMainWindow):
         )
 
     def _sentence_ended(self, audio: object) -> None:
-        if audio is not None and self._preferences.hands_free and self.isVisible():
+        if audio is not None and self._preferences.hands_free and self.present:
             self._start(
                 "Understanding...",
                 lambda _: self._voice.understand(audio),
-                lambda text: text and self.isVisible() and self.send(text, spoken=True),
+                lambda text: text and self.present and self.send(text, spoken=True),
             )
 
     def _no_hands(self, error: str) -> None:
@@ -518,7 +661,7 @@ class MainWindow(QMainWindow):
         elif self._recording:
             self._mic.setEnabled(False)
             self._status.setText("Microphone closed. Understanding...")
-            self._character.set_mood(Mood.THINKING)
+            self._set_mood(Mood.THINKING)
             self._stop.set()
         elif not self.busy:
             self._start("Preparing voice...", lambda _: self._get_voice(), lambda _: self._record())
@@ -612,6 +755,13 @@ class MainWindow(QMainWindow):
         self._listen_hands_free()
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        if self._companion is not None and not self._quitting:  # he stays on the desktop
+            event.ignore()
+            if self._recording:
+                self._discard_recording = True
+                self.stop()
+            self.hide()
+            return
         self._end_waiting()
         if self._quitting or not self._preferences.keep_in_tray or not self._tray.isVisible():
             event.accept()
@@ -649,6 +799,7 @@ class MainWindow(QMainWindow):
         self._quitting = True
         self._end_waiting()
         self.stop()
+        self._hide_companion()
         self.hide()
         self._tray.hide()
         self._quit_when_idle()
@@ -717,7 +868,7 @@ def main() -> int:
         )
         window = MainWindow(settings, assistant, preferences)
         server = listen_for_second_start(_server_name(), window.show_window)  # noqa: F841
-        window.show()
+        window.start()
         window.check_brain()
         return app.exec()
     except Exception as exc:  # no terminal is visible, so show the reason

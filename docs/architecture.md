@@ -75,6 +75,21 @@ was right 48 times out of 48. It still sometimes mentions a note that is not nee
 - Eye and mouth positions belong to this picture. A new picture needs new positions.
 - The owner supplied the picture. Bank logos were removed so AARAV cannot look like a bank's app.
 
+## 3D character on the desktop
+- `ui/avatar_file.py` reads the owner's VRM file (versions 0 and 1): bones, mouth and eyelids. The
+  checked copy is `.aarav/character.glb`; the file is never part of the project.
+- `ui/motion.py` holds the poses and decides when he walks, sits or stands. It has no graphics, so it
+  can be tested without a screen.
+- `ui/companion.py` and `companion.qml` draw him with Qt Quick 3D in a small transparent window, with
+  the microphone sign and a speech bubble. The bubble is used only while the chat window is hidden.
+- `ui/desktop.py` stays in charge of listening, thinking and speaking. The character only shows it.
+- Without a character file, or if 3D fails, the normal window opens.
+- Measured: about 27 pictures a second while walking, 12 to 17% of one processor core; about 8%
+  while sitting.
+- If the graphics card is full the model can crash while starting. AARAV tries once more, then says why.
+- Not done: hair, ears and tail do not swing by themselves. The small rectangle around him also takes
+  mouse clicks.
+
 ## Planned modules
 
 | Module | Phase | Technology to evaluate |

@@ -11,8 +11,10 @@
   seconds are kept. Audio stays in RAM and is never written to disk or sent anywhere.
 - Replies are checked too: a promise to act (alarm, message) gets an automatic correction.
 - Hands-free mode is off until the owner turns it on; the choice is remembered. While it is on, the
-  microphone is open whenever the window is open and AARAV is not thinking or speaking. The status,
-  the red button and the red tray icon show it. Hiding the window closes the microphone.
+  microphone is open whenever the window or the 3D character is visible and AARAV is not thinking or
+  speaking. The red sign above him, the red button and the red tray icon show it. One click on the
+  sign closes it. When both the window and the character are hidden, the microphone is closed.
+- The speech bubble shows the conversation on the screen, so people nearby can read it.
 - Hands-free cannot tell who is speaking, so a TV or a visitor can also get an answer.
 - Closing the window stops speech and throws away a recording in progress.
 - Weather, news, scores and prices get a "you have no internet" note, so they are not invented.

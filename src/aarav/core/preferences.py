@@ -11,6 +11,8 @@ class Preferences:
     speech_speed: float = 1.0
     hands_free: bool = False  # the microphone stays open only if the user chose it
     show_character: bool = True
+    on_desktop: bool = True  # the 3D character, once the owner has given a file
+    roaming: bool = True
     keep_in_tray: bool = True
     tray_explained: bool = False
 

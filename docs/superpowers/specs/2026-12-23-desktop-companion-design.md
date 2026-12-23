@@ -33,3 +33,8 @@ Matching every sound with the mouth, recognising who is speaking, interrupting b
 Qt Quick 3D 6.12.1 loaded a small generated GLB file. On a transparent, frameless window it moved a
 bone and a face shape from code. Graphics memory on the NVIDIA card did not grow, so the chat model
 is not affected. Not tried yet: a real VRoid file, its toon materials, hair movement and walking.
+
+## Built (2026-12-23)
+Tested with the owner's first VRoid export, the sample model AvatarSample_R. VRoid's conditions for
+its sample models allow this use without credit. Walking, sitting, talking, dragging, the menu and a
+hands-free talk with a synthetic voice worked in the real app. The owner's own voice is not tested.

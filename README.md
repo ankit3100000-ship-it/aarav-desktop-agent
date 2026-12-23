@@ -19,6 +19,11 @@ uv run aarav-app
 
 **Hands-free:** turn on Hands-free and just speak. Press Stop listening to close the microphone.
 
+**3D character:** export a character from VRoid Studio (Export VRM), then right-click the A icon near
+the clock and choose *Change 3D character...*. He walks on the desktop without a window. Click the
+sign above him to open or close the microphone, click him to stop his speech, drag him to move him,
+and right-click him for Chat, Memory, Settings and Quit.
+
 **Window:** the AARAV character shows when he is listening, thinking or speaking. Press Talk, speak, then press Done. Stop or Esc interrupts thinking and speaking.
 Closing the window keeps AARAV in the tray; right-click the A icon to quit, or change this in
 Settings.

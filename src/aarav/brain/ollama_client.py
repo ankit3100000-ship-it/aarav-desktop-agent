@@ -12,6 +12,10 @@ class BrainError(Exception):
     """The model could not answer. The message is safe to show the user."""
 
 
+class _ModelCrashed(Exception):
+    """Ollama is running, but the model inside it stopped."""
+
+
 class OllamaClient:
     def __init__(
         self, settings: BrainSettings, transport: httpx.BaseTransport | None = None
@@ -54,7 +58,26 @@ class OllamaClient:
             )
 
     def stream_chat(self, messages: list[dict[str, str]]) -> Iterator[str]:
-        """Yield the reply piece by piece. Raises BrainError if it is cut off or empty."""
+        """Yield the reply piece by piece. Raises BrainError if it is cut off or empty.
+
+        A model can fail to start when another program fills the graphics card for a moment, so
+        that is tried once more. A reply that has already begun is never started again.
+        """
+        for last_try in (False, True):
+            started = False
+            try:
+                for text in self._stream_once(messages):
+                    started = True
+                    yield text
+                return
+            except _ModelCrashed as exc:
+                if started or last_try:
+                    raise BrainError(
+                        "The AI model stopped. Usually the graphics card is full. Close heavy "
+                        "programs (games, VRoid Studio) and try again."
+                    ) from exc
+
+    def _stream_once(self, messages: list[dict[str, str]]) -> Iterator[str]:
         payload = {
             "model": self._s.model,
             "messages": messages,
@@ -76,13 +99,13 @@ class OllamaClient:
         try:
             with self._http.stream("POST", "/api/chat", json=payload) as response:
                 if response.is_error:
-                    raise BrainError(f"Ollama error: {_error_text(response)}")
+                    raise _problem(_error_text(response))
                 for line in response.iter_lines():
                     if not line.strip():
                         continue
                     chunk = json.loads(line)
                     if "error" in chunk:
-                        raise BrainError(f"Ollama error: {chunk['error']}")
+                        raise _problem(str(chunk["error"]))
                     text = chunk.get("message", {}).get("content", "")
                     if text:
                         got_text = True
@@ -99,6 +122,12 @@ class OllamaClient:
             raise BrainError("The answer was cut off before it finished.")
         if not got_text:
             raise BrainError("The model returned an empty answer.")
+
+
+def _problem(text: str) -> Exception:
+    if "process has terminated" in text or "runner" in text:
+        return _ModelCrashed(text)
+    return BrainError(f"Ollama error: {text}")
 
 
 def _error_text(response: httpx.Response) -> str:
