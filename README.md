@@ -31,6 +31,12 @@ if there is only one. The speech bubble shows what he heard. Any app from the St
 files are found on the whole laptop. What must stay closed is under `tools` in
 `config/default-settings.yaml`.
 
+**Knowledge:** ask "Taj Mahal kisne banwaya tha?", "aaj ki khabar sunao" or "kal Delhi ka mausam kaisa rahega".
+He looks in Wikipedia, Google News or Open-Meteo (free, no account), answers in Hindi or English and shows the
+source. Only the question's search words and a city name are sent; never voice, memories, files, personal talk or
+anything from private chat. Right-click > "Look things up online" switches it off. The small model can still
+misread a source, above all "the most / the longest" questions: check what matters.
+
 **Alarms and reminders (desktop app):** "kal subah 6 baje jaga dena", "10 minute baad paani yaad
 dilana", "roz subah 6 baje alarm lagao", "mere alarm dikhao", "sab alarm hata do". Stop with "band
 karo" or a click on him. They ring only while AARAV runs and the laptop is awake.

@@ -152,3 +152,18 @@ A module's folder is created only when its phase begins.
 - Measured with a synthetic voice (clear, quiet, echo): ordinary talk nearly perfect 29 of 42 (before 9),
   app commands 47 of 54, sound controls 41 of 42, alarms 39 of 42, dance and compliments 12 of 12.
 - On battery the card is slow: about 1.5 seconds per sentence instead of 1.
+
+## Looking things up
+
+- `tools/questions.py` (fixed rules) decides what may go online, `tools/lookup.py` fetches, and
+  `mind/researcher.py` answers. `Assistant.prepare` only marks a question; the work runs in the worker.
+- A fact takes four small steps, because gemma3:4b fails when it does two things at once: translate the
+  question, name the article, answer in English, translate into Hindi. A title with words that were not
+  asked about is a guess: it is read together with a search for the question itself. For "who is the
+  governor / minister / president" the guess is not read at all, because the model remembers old names.
+- Refused: numbers that stand in no passage, and words half in Hindi letters. Then he says he is not sure.
+- News and weather are worded by code. Source text is only read; it cannot start any action.
+- Wikipedia refuses more than a few requests in a short time (429). He then asks to try again in a minute.
+- Trial on 26 December 2026, one question every 9 seconds, 3 to 8 seconds per answer: about 35 different fact
+  questions were tried while this was built. In the last runs one was wrong (most Test wickets: Warne instead of
+  Muralitharan) and about one in ten was refused by Wikipedia for asking too fast. The Hindi is sometimes clumsy.

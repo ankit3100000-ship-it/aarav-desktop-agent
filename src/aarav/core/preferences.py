@@ -14,6 +14,7 @@ class Preferences:
     on_desktop: bool = True  # the 3D character, once the owner has given a file
     roaming: bool = True
     flirting: bool = True  # may be offered; starts only after a yes in the chat
+    online: bool = True  # look questions up in Wikipedia, Google News and Open-Meteo
     keep_in_tray: bool = True
     tray_explained: bool = False
 

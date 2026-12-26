@@ -688,3 +688,24 @@ def test_dance_as_speech_recognition_wrote_it(window, companion, monkeypatch, he
     monkeypatch.setattr(desktop, "_play_beat", lambda stop: None)
     window.send(heard, spoken=False)
     assert companion.danced == 1
+
+
+def test_the_source_is_shown_and_looking_up_can_be_switched_off(window, tmp_path):
+    from aarav.tools.questions import Question
+
+    class Researcher:
+        source, finished, asked_city = "", True, False
+
+        def answer(self, question, column):
+            assert isinstance(question, Question)
+            self.source = "Wikipedia: Taj Mahal"
+            yield "Shah Jahan."
+
+    window._assistant.researcher = Researcher()
+    type_and_send(window, "who built the Taj Mahal")
+    wait(lambda: "Source - Wikipedia: Taj Mahal" in shown(window) and not window.busy)
+    window._online_clicked()
+    assert not Preferences.load(tmp_path / "preferences.json").online
+    type_and_send(window, "who built the Qutub Minar")
+    wait(lambda: not window.busy)
+    assert shown(window).count("Shah Jahan.") == 1

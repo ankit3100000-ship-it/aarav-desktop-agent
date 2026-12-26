@@ -35,12 +35,14 @@ from aarav.core.config import Settings, load_settings
 from aarav.core.conversation import Conversation
 from aarav.core.personality import SYSTEM_PROMPT
 from aarav.core.preferences import Preferences
+from aarav.mind.researcher import Researcher
 from aarav.mind.support import Support
 from aarav.memory.database import MemoryDatabase
 from aarav.memory.memory_manager import MemoryManager
 from aarav.tools import startup
 from aarav.tools.controls import Controls
 from aarav.tools.desktop_tools import DesktopTools
+from aarav.tools.lookup import Lookup
 from aarav.tools.reminders import Reminder, Reminders
 from aarav.ui import avatar_file
 from aarav.ui.character import Character, Mood
@@ -87,6 +89,7 @@ class MainWindow(QMainWindow):
         self._assistant = assistant
         self._preferences = preferences
         assistant.charm.allowed = preferences.flirting
+        assistant.online = preferences.online
         self._preferences_path = settings.data_dir / "preferences.json"
         self._told_hearing = False
         self._voice = None
@@ -249,6 +252,7 @@ class MainWindow(QMainWindow):
         roaming = add("Walk around", self._roaming_clicked, True)
         autostart = add("Start with Windows", self._autostart_clicked, True)
         flirting = add("Light flirting (asks first)", self._flirting_clicked, True)
+        online = add("Look things up online", self._online_clicked, True)
         menu.addSeparator()
         when_free = [
             add("Memory", self._open_memory),
@@ -264,6 +268,7 @@ class MainWindow(QMainWindow):
             roaming.setChecked(self._preferences.roaming)
             autostart.setChecked(startup.is_on())
             flirting.setChecked(self._preferences.flirting)
+            online.setChecked(self._preferences.online)
             roaming.setEnabled(self._companion is not None)
             for item in when_free:
                 item.setEnabled(not self.busy)
@@ -358,6 +363,16 @@ class MainWindow(QMainWindow):
             startup.switch(not startup.is_on())
         except OSError as exc:
             self._problem(str(exc))
+
+    def _online_clicked(self) -> None:
+        self._preferences.online = self._assistant.online = not self._preferences.online
+        self._save_preferences()
+        self._note(
+            "For questions about facts, news and weather I now send the search words to Wikipedia, Google News "
+            "or Open-Meteo. Never your voice, memories, files or private chat."
+            if self._preferences.online
+            else "I no longer look anything up online."
+        )
 
     def _flirting_clicked(self) -> None:
         self._preferences.flirting = not self._preferences.flirting
@@ -673,6 +688,9 @@ class MainWindow(QMainWindow):
                 self._note("Stopped. This reply is not used in the rest of the chat.")
                 return
             interrupted = self._stop.is_set()
+            if self._assistant.source:
+                self._note(f"Source - {self._assistant.source}")
+                self._caption(f"{label.text()}\n({self._assistant.source})")
             if correction := self._assistant.finish(turn, "".join(parts)):
                 self._bubble(correction, "aarav")
             if voice_error:
@@ -1059,6 +1077,7 @@ def main() -> int:
             Reminders(settings.data_dir / "reminders.json"),
             Controls(),
             Support(settings.data_dir / "what_helped.json"),
+            Researcher(client, Lookup()),
         )
         window = MainWindow(settings, assistant, preferences)
         server = listen_for_second_start(_server_name(), window.show_window)  # noqa: F841

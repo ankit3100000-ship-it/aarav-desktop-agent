@@ -97,8 +97,12 @@ class OllamaClient:
                 f"Model '{self._s.model}' is not downloaded. Run: ollama pull {self._s.model}"
             )
 
-    def stream_chat(self, messages: list[dict[str, str]]) -> Iterator[str]:
+    def stream_chat(
+        self, messages: list[dict[str, str]], temperature: float | None = None
+    ) -> Iterator[str]:
         """Yield the reply piece by piece. Raises BrainError if it is cut off or empty.
+
+        temperature: 0 always gives the most likely words; None means the one from the settings.
 
         A model can fail to start when another program fills the graphics card for a moment, so
         that is tried once more. A reply that has already begun is never started again.
@@ -107,7 +111,7 @@ class OllamaClient:
         for last_try in (False, False, True):
             started = False
             try:
-                for text in self._stream_once(messages):
+                for text in self._stream_once(messages, temperature):
                     started = True
                     yield text
                 return
@@ -123,7 +127,7 @@ class OllamaClient:
                     ) from exc
                 crashed = True
 
-    def _stream_once(self, messages: list[dict[str, str]]) -> Iterator[str]:
+    def _stream_once(self, messages: list[dict[str, str]], temperature: float | None) -> Iterator[str]:
         payload = {
             "model": self._s.model,
             "messages": messages,
@@ -132,7 +136,7 @@ class OllamaClient:
             "options": {
                 "num_ctx": self._s.context_tokens,
                 "num_predict": self._s.max_reply_tokens,
-                "temperature": self._s.temperature,
+                "temperature": self._s.temperature if temperature is None else temperature,
             },
         }
         if self._s.gpu_layers is not None:
