@@ -119,13 +119,13 @@ class Transcriber:
         if audio.size < SAMPLE_RATE // 4:
             return ""
         try:
-            return self._hindi_or_english_text(audio)
+            return _sensible(self._hindi_or_english_text(audio))
         except RuntimeError:  # for example, the graphics card is full
             if not self.on_graphics_card:
                 raise
             self.on_graphics_card = False
             self._model = self._load(self._small, "cpu", "int8")
-            return self._hindi_or_english_text(audio)
+            return _sensible(self._hindi_or_english_text(audio))
         finally:
             self._model.forget()
 
@@ -152,6 +152,12 @@ class Transcriber:
 
     def _hear_again(self, audio: np.ndarray, examples: str) -> str:
         return self._run(audio, vad_filter=True, language="hi", initial_prompt=examples)[0]
+
+
+def _sensible(text: str) -> str:
+    """Whisper sometimes gets stuck on unclear sound: "जो जो जो जो ...". That is nothing anybody said."""
+    stuck = re.search(r"(?<!\S)(\S+(?: \S+){0,3})(?: \1){5}", text)
+    return "" if stuck else text
 
 
 def _joined(segments: Iterable) -> str:

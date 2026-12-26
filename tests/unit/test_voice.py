@@ -112,3 +112,17 @@ def test_speech_stops_when_interrupted(monkeypatch):
 def test_missing_models_are_explained(tmp_path):
     with pytest.raises(VoiceError, match="download_voice_models"):
         VoiceManager(load_settings().voice, tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        ("मैग गुट " + "जो " * 40 + "जो", False),
+        ("मैं कुछ " + "लाए बाइब " * 9 + "ला", False),
+        ("हाँ हाँ हाँ ठीक है", True),
+        ("नहीं नहीं नहीं नहीं", True),
+        ("मैं आज बहुत बहुत खुश हूँ", True),
+    ],
+)
+def test_words_whisper_got_stuck_on_are_dropped(text, kept):
+    assert speech_input._sensible(text) == (text if kept else "")

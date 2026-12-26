@@ -709,3 +709,12 @@ def test_the_source_is_shown_and_looking_up_can_be_switched_off(window, tmp_path
     type_and_send(window, "who built the Qutub Minar")
     wait(lambda: not window.busy)
     assert shown(window).count("Shah Jahan.") == 1
+
+
+@pytest.mark.parametrize("way", ["_heard", "_heard_hands_free"])
+def test_poor_hearing_is_told_once(window, way):
+    window._voice = FakeVoice()
+    window._voice.hears_well = False
+    getattr(window, way)("")
+    getattr(window, way)("")
+    assert shown(window).count("graphics card is full") == 1

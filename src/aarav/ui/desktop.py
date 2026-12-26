@@ -788,18 +788,23 @@ class MainWindow(QMainWindow):
             self._start(
                 "Understanding...",
                 lambda _: self._voice.understand(audio),
-                self._heard,
+                self._heard_hands_free,
             )
 
-    def _heard(self, text: str) -> None:
+    def _heard_hands_free(self, text: str) -> None:
+        self._tell_if_hearing_is_poor()
+        if text and self.present:
+            self.send(text, spoken=True)
+        elif not text:
+            self._note("I did not catch that. Please say it again.")
+
+    def _tell_if_hearing_is_poor(self) -> None:
         if not self._voice.hears_well and not self._told_hearing:
             self._told_hearing = True
             self._note(
                 "The graphics card is full or not available, so I hear slower and make more mistakes. "
                 "Close games or video programs, then quit and open me again."
             )
-        if text and self.present:
-            self.send(text, spoken=True)
 
     def _no_hands(self, error: str) -> None:
         self._set_hands_free(False)  # do not try again and again
@@ -833,6 +838,7 @@ class MainWindow(QMainWindow):
         )
 
     def _heard(self, text: object) -> None:
+        self._tell_if_hearing_is_poor()
         if self._discard_recording:
             self._note("Recording thrown away because the window was closed.")
         elif text:
