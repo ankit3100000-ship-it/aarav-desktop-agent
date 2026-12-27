@@ -40,7 +40,7 @@ def hearing(texts, language="hi", sure=1.0):
         )
 
     transcriber = object.__new__(speech_input.Transcriber)
-    transcriber._model = SimpleNamespace(transcribe=transcribe, forget=lambda: None)
+    transcriber._model = SimpleNamespace(transcribe=transcribe, forget=lambda: None, as_hindi=lambda: {"language": "hi"})
     return transcriber.transcribe(np.zeros(16000, np.float32)), calls
 
 
@@ -126,3 +126,9 @@ def test_missing_models_are_explained(tmp_path):
 )
 def test_words_whisper_got_stuck_on_are_dropped(text, kept):
     assert speech_input._sensible(text) == (text if kept else "")
+
+
+def test_hindi_is_never_written_in_foreign_letters():
+    model = object.__new__(speech_input._Whisper)
+    model.hf_tokenizer = SimpleNamespace(get_vocab=lambda: {"kja": 1, "Ãŀ": 2, "à¤": 3, "kÃ¦r": 4, "Ġkar": 5})
+    assert model.as_hindi()["suppress_tokens"] == [-1, 2, 4]

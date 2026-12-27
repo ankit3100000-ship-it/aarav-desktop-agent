@@ -167,3 +167,12 @@ A module's folder is created only when its phase begins.
 - Trial on 26 December 2026, one question every 9 seconds, 3 to 8 seconds per answer: about 35 different fact
   questions were tried while this was built. In the last runs one was wrong (most Test wickets: Warne instead of
   Muralitharan) and about one in ten was refused by Wikipedia for asking too fast. The Hindi is sometimes clumsy.
+
+## Hearing the owner (12 real sentences, 26 December 2026)
+
+- 10 of 12 were right apart from spelling. "Dance karo" came out as "जास करो" and "Chrome kholo" as "Rómkolo";
+  these exact forms are now accepted. Similar sound alone is not enough: "ऐसा करो" sounds like "डांस करो".
+- Voices in the background had 5 to 14 percent of the owner's loudness and kept sentences open for seconds.
+  `SpeechDetector` now treats anything below 15 percent of the speaker as quiet, and for a minute after a
+  sentence it ignores such voices alone.
+- Louder recordings or added faint noise did not reliably help, so the sound is not changed.

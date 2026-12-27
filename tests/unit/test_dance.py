@@ -2,6 +2,10 @@ import numpy as np
 import pytest
 
 from aarav.core.assistant import wants_dance
+
+
+def test_dance_as_the_owners_microphone_gave_it():
+    assert wants_dance("जास करो") and not wants_dance("ऐसा करो")
 from aarav.mind.charm import Charm
 from aarav.ui.dance import BEAT, BEATS, SECONDS, dancing
 from aarav.ui.motion import Action, Life

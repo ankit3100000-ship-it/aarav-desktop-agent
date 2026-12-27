@@ -32,7 +32,7 @@ _ASKS_TO_REMEMBER = re.compile(
 
 _DANCE = re.compile(
     r"\bdance\b|\bdans\b|\bnaach|\bnach(?:o|na|ke|kar)?\b|moon ?walk|michael jackson|[डदतट](?:ां|ाँ|ान्?|ैं|ाउ|ाउन्)स(?!्)"
-    r"|नाच|^\W*ना ?चा?[ओो]\W*$|नाज (?:के|कर) [दल]िखा|मूनवॉक|मून वॉक|माइकल जैक्सन",
+    r"|^\W*जा[ंँ]?स कर(?:ो|के)?\b|नाच|^\W*ना ?चा?[ओो]\W*$|नाज (?:के|कर) [दल]िखा|मूनवॉक|मून वॉक|माइकल जैक्सन",
     re.IGNORECASE,
 )
 _NO_DANCE = re.compile(  # talk about dancing, and "stop dancing"

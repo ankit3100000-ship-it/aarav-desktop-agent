@@ -150,3 +150,12 @@ def test_a_damaged_file_does_not_stop_the_app(tmp_path):
 def test_what_speech_recognition_really_wrote(reminders, heard, when):
     reminders.answer(heard, "hindi")
     assert reminders._items and reminders._items[0].when == datetime(2026, 12, *when)
+
+
+def test_vaje_is_baje():
+    from datetime import datetime
+
+    from aarav.tools.spoken_time import find_time, repair
+
+    found = find_time(repair("कल शाम चार वजे फोन करने की याद दिलाना"), datetime(2026, 12, 23, 15))
+    assert found and found.when == datetime(2026, 12, 24, 16)

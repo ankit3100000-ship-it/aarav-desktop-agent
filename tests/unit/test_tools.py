@@ -54,6 +54,8 @@ def resume(word="resume", folder="", **more):
         ("ise kholo", OpenFound(0)),
         # as speech recognition really wrote them
         ("Grumkohler", CHROME),
+        ("Rómkolo", CHROME),
+        ("रूम कोलो", CHROME),
         ("Chrome Cooler.", CHROME),
         ("क्रुम कुल्दो", CHROME),
         ("वहाट्सऐप खुल दो", WHATSAPP),
@@ -361,3 +363,9 @@ def test_wrong_tool_settings_are_reported(tmp_path):
     bad.write_text(good.replace('open: "chrome.exe"', 'start: "chrome.exe"'), "utf-8")
     with pytest.raises(ConfigError):
         load_settings(bad)
+
+
+@pytest.mark.parametrize("text", ["Mere download me resume Rundo.", "मेरे डाउनलोड में रिज्यूम रुंडो"])
+def test_dhoondo_as_the_owners_microphone_gave_it(text):
+    found = understand(text, {})
+    assert isinstance(found, FindFiles) and len(found.words) == 1 and found.folder

@@ -1,6 +1,7 @@
 """Joins microphone, speech recognition and speech for the terminal chat."""
 
 import msvcrt
+import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
@@ -11,6 +12,9 @@ from aarav.core.config import VoiceSettings
 from aarav.voice.speech_detector import SAMPLE_RATE, STEP, SpeechDetector
 from aarav.voice.speech_input import Transcriber, record
 from aarav.voice.speech_output import Speaker
+
+
+_REMEMBER_SPEAKER_SECONDS = 60
 
 
 class VoiceError(Exception):
@@ -32,6 +36,7 @@ class VoiceManager:
             self._speaker = Speaker(piper, settings.speed)
         except Exception as exc:  # the libraries raise many different types
             raise VoiceError(f"Voice models could not be loaded: {exc}") from exc
+        self._loudness, self._spoken_at = 0.0, float("-inf")
         self._max_seconds = settings.max_record_seconds
 
     def listen(self) -> str:
@@ -56,12 +61,15 @@ class VoiceManager:
 
         Sound without speech is dropped at once. Nothing is written to disk.
         """
-        detector = SpeechDetector(self._max_seconds)
+        # Remembered only briefly: the speaker may move away or somebody quieter may talk to him
+        known = time.monotonic() - self._spoken_at < _REMEMBER_SPEAKER_SECONDS
+        detector = SpeechDetector(self._max_seconds, speaker_loudness=self._loudness if known else 0.0)
         try:
             with sd.InputStream(SAMPLE_RATE, STEP, channels=1, dtype="float32") as microphone:
                 while not should_stop():
                     step, _overflowed = microphone.read(STEP)
                     if (sentence := detector.feed(step[:, 0].copy())) is not None:
+                        self._loudness, self._spoken_at = detector.loudness, time.monotonic()
                         return sentence
         except sd.PortAudioError as exc:
             raise _microphone_error(exc) from exc

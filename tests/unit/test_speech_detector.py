@@ -38,6 +38,36 @@ def test_endless_sound_is_cut():
     assert end <= 21
 
 
+def spoken(pattern, loudness=0.0):
+    """Every step counts as speech. 'S' is the speaker, 'b' the television behind him, '.' is silence."""
+    level = {"S": 0.05, "b": 0.004, ".": 0.0}
+    detector = SpeechDetector(20, is_speech=lambda step: step.any(), speaker_loudness=loudness)
+    found = []
+    for number, mark in enumerate(pattern):
+        result = detector.feed(np.full(STEP, level[mark], np.float32))
+        if result is not None:
+            found.append((number, len(result) // STEP))
+    return found
+
+
+def test_background_voices_do_not_keep_a_sentence_open():
+    [(end, steps), *_] = spoken("..." + "S" * 10 + "b" * 40)
+    assert end <= 13 + 8 and steps <= 22
+
+
+def test_background_before_the_speaker_is_left_out():
+    [(_, steps), *_] = spoken("b" * 30 + "S" * 10 + "." * 12)
+    assert steps <= 5 + 10 + 8
+
+
+def test_background_alone_is_ignored_right_after_the_speaker():
+    assert spoken("b" * 10 + "." * 12, loudness=0.05) == []
+
+
+def test_a_quiet_speaker_alone_is_heard():
+    assert len(spoken("b" * 10 + "." * 12)) == 1
+
+
 def test_real_detector_ignores_silence_and_noise():
     detector = SpeechDetector(20)
     noise = np.random.default_rng(1).normal(0, 0.02, STEP * 40).astype(np.float32)

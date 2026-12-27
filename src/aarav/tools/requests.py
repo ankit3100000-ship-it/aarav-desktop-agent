@@ -61,7 +61,7 @@ _OPEN = re.compile(
 )
 _FIND = re.compile(
     r"^(?:dh(?:oo|u|o)n?dh?(?:o|na|iye|ke|kar)?|khoj(?:o|na|iye|ke|kar)?|search|find|talash|locate"
-    r"|[ढद][ूु]ं?[ढडदटत](?:[ोू]|ना|नी|िए|िये|के|कर)?|दूंगो|दूनो|दूलो|खोज(?:ो|ना|िए|के|कर)?|सर्च|फाइंड|तलाश)$"
+    r"|[ढद][ूु]ं?[ढडदटत](?:[ोू]|ना|नी|िए|िये|के|कर)?|दूंगो|दूनो|दूलो|र[ूु](?:ं|न्)?[डढ]ो|rundo|खोज(?:ो|ना|िए|के|कर)?|सर्च|फाइंड|तलाश)$"
 )
 # "Where is my resume", "I need the bill", "show me the photo".
 _WANT = set("chahiye chaiye kahan kaha dikhao dikha show where चाहिए कहां कहा दिखाओ दिखा".split())
@@ -124,6 +124,10 @@ _SMALL = set(
 )
 
 
+# The microphone may swallow the first letter of "Chrome kholo"
+_CHROME_WITHOUT_K = re.compile(r"r[ou]+m ?k[ou]lo|र[ोूु]म्? ?क[ोु]लो")
+
+
 def understand(text: str, apps: Mapping[str, Sequence[str]]) -> Request | None:
     """The request in a message, or None for ordinary chat. apps: name -> other names for it."""
     text = tidy(text)
@@ -137,6 +141,8 @@ def understand(text: str, apps: Mapping[str, Sequence[str]]) -> Request | None:
     if _NOT_A_REQUEST.intersection(words) or _forbids(words):
         return None
 
+    if "Chrome" in apps and _CHROME_WITHOUT_K.fullmatch(" ".join(words)):
+        return OpenApps(("Chrome",))
     names, rest = _take_apps(words, apps)
     place, rest = _take_place(rest)
     opening = any(_OPEN.match(w) for w in rest)

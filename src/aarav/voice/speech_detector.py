@@ -8,6 +8,9 @@ import numpy as np
 SAMPLE_RATE = 16_000
 STEP = 1536  # samples looked at together: about 0.1 second
 SECONDS_PER_STEP = STEP / SAMPLE_RATE
+# A television or people behind the speaker are speech, too, but much quieter. In the owner's recordings
+# they reached 5 to 14 percent of the speaker's loudness and kept sentences open for seconds.
+_BACKGROUND = 0.15
 _CONTEXT = 8192  # the detector is more accurate when it also hears the half second before
 
 
@@ -19,7 +22,10 @@ class SpeechDetector:
         max_seconds: float,
         is_speech: Callable[[np.ndarray], bool] | None = None,
         quiet_seconds: float = 0.75,
+        speaker_loudness: float = 0.0,
     ) -> None:
+        """speaker_loudness: of the last sentence, if known. Far quieter voices are then ignored."""
+        self.loudness = speaker_loudness
         self._is_speech = is_speech or _SileroCheck()
         self._max_steps = int(max_seconds / SECONDS_PER_STEP)
         self._quiet_steps = round(quiet_seconds / SECONDS_PER_STEP)
@@ -28,6 +34,7 @@ class SpeechDetector:
     def _reset(self) -> None:
         self._before: deque[np.ndarray] = deque(maxlen=5)  # keeps the first syllable
         self._sentence: list[np.ndarray] = []
+        self._loud = [0.0] * 3  # the three loudest steps; the third, so that one bang does not count
         self._voiced = 0
         self._quiet = 0
 
@@ -40,13 +47,29 @@ class SpeechDetector:
                 self._sentence = list(self._before)
             return None
         self._sentence.append(step)
+        if speech:
+            loudness = _loudness(step)
+            self._loud = sorted([*self._loud, loudness])[-3:]
+            speech = loudness >= _BACKGROUND * self._loud[0]
         self._voiced += speech
         self._quiet = 0 if speech else self._quiet + 1
         if self._quiet < self._quiet_steps and len(self._sentence) < self._max_steps:
             return None
-        sentence, voiced = np.concatenate(self._sentence), self._voiced
+        sentence, voiced, loudness = np.concatenate(self._without_background()), self._voiced, self._loud[0]
         self._reset()
-        return sentence if voiced >= 3 else None
+        if voiced < 3 or loudness < _BACKGROUND * self.loudness:
+            return None
+        self.loudness = loudness
+        return sentence
+
+    def _without_background(self) -> list[np.ndarray]:
+        """Leave out what was only behind the speaker before he began."""
+        near = (i for i, s in enumerate(self._sentence) if _loudness(s) >= _BACKGROUND * self._loud[0])
+        return self._sentence[max(0, next(near, 0) - self._before.maxlen) :]
+
+
+def _loudness(step: np.ndarray) -> float:
+    return float(np.sqrt(np.mean(np.square(step))))
 
 
 class _SileroCheck:

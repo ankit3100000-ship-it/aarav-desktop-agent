@@ -41,7 +41,7 @@ CONTROL_EXAMPLES = (
     "गाना रोको। अगला गाना चलाओ।"
 )
 _ABOUT_CONTROLS = re.compile(r"[आअ][बव] ?[आा][सजशज़]|ब्राइ|[वब][ॉुोा]?ल[्ि]यू|गान")
-_ABOUT_TIME = re.compile(r"लार्|अलार|बज[ेीई]|मिन|[घगख][ंन][टत]|जगा|उठा|दिला")
+_ABOUT_TIME = re.compile(r"लार्|अलार|[बव]ज[ेीई]|मिन|[घगख][ंन][टत]|जगा|उठा|दिला")
 
 _OPENS = re.compile(r"खोल|ढूंढ|ढूँढ|शायरी सुना")
 _SECOND_HEARING = [
@@ -76,11 +76,21 @@ class _Whisper(WhisperModel):
 
     _features: np.ndarray | None = None
     _encoded: object = None
+    _foreign: list[int] | None = None
 
     def encode(self, features: np.ndarray) -> object:
         if self._features is None or not np.array_equal(features, self._features):
             self._features, self._encoded = features.copy(), super().encode(features)
         return self._encoded
+
+    def as_hindi(self) -> dict[str, object]:
+        """Hindi, but without letters such as Þ, æ and ó: the owner's "tum kya kar rahe ho" came out
+        as Icelandic "Þúm kja kær, Rahi, hú?". English letters stay possible."""
+        if self._foreign is None:
+            # In Whisper's vocabulary, these letters begin with one of the bytes shown as Ã to É
+            vocabulary = self.hf_tokenizer.get_vocab().items()
+            self._foreign = [n for token, n in vocabulary if any("Ã" <= c <= "É" for c in token)]
+        return {"language": "hi", "vad_filter": True, "suppress_tokens": [-1, *self._foreign]}
 
     def forget(self) -> None:
         """The sound of a sentence is not kept after it was understood."""
@@ -135,7 +145,7 @@ class Transcriber:
         # Hindi with English names is often taken for English: at most 0.94, real English 0.99.
         english = info.language == "en" and info.language_probability > 0.96
         if not english and info.language != "hi":  # Hindi is often taken for Urdu, too
-            segments, _ = self._model.transcribe(audio, vad_filter=True, language="hi", **_STEADY)
+            segments, _ = self._model.transcribe(audio, **self._model.as_hindi(), **_STEADY)
         text = _joined(segments)
         words = len(text.split())
         if not english and words <= 12:
@@ -151,7 +161,7 @@ class Transcriber:
         return text
 
     def _hear_again(self, audio: np.ndarray, examples: str) -> str:
-        return self._run(audio, vad_filter=True, language="hi", initial_prompt=examples)[0]
+        return self._run(audio, initial_prompt=examples, **self._model.as_hindi())[0]
 
 
 def _sensible(text: str) -> str:
