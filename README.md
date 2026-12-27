@@ -41,6 +41,7 @@ misread a source, above all "the most / the longest" questions: check what matte
 (1,000 searches a month, no card, 18+). Facts and prices are then searched on the whole web and the websites are shown as
 links; Wikipedia takes over when that does not work. Only the question goes out, but Tavily may use parts of it to improve
 its service and may pass it to another search company. "Search the whole web" switches it off.
+Order a search with "internet par search karo ..."; "internet se search karke batao" alone searches the question before.
 
 **Alarms and reminders (desktop app):** "kal subah 6 baje jaga dena", "10 minute baad paani yaad
 dilana", "roz subah 6 baje alarm lagao", "mere alarm dikhao", "sab alarm hata do". Stop with "band

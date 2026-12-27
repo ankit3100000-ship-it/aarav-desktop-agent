@@ -39,6 +39,9 @@ class VoiceManager:
         self._loudness, self._spoken_at = 0.0, float("-inf")
         self._max_seconds = settings.max_record_seconds
 
+    def set_speed(self, speed: float) -> None:
+        self._speaker.set_speed(speed)
+
     def listen(self) -> str:
         """Terminal: record until Enter is pressed, then return the recognised text."""
 

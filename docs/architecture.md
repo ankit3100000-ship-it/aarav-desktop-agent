@@ -177,6 +177,8 @@ A module's folder is created only when its phase begins.
 - Today's date goes along for "last", "current" and the like, otherwise an old winner is found. It is left out for
   prices, because Tavily then called an old price today's; those answers start with a warning instead.
 - When Tavily says that the websites disagree, he says so and shows the links.
+- "Internet par search karo ..." (`search_topic`) is always obeyed, also when the words sound personal or after a sad
+  moment, because the owner orders it. Not in private chat, and never with phone numbers or e-mail addresses.
 - For "aur unhone kitne match khele?" one extra step puts the name in place of "he".
 - Trial on 27 December 2026: 12 different questions through the real assistant, 2 to 8 seconds each. After the fixes one
   was wrong: "neembu" was translated as neem. Gold prices differed from website to website.
@@ -197,4 +199,5 @@ A module's folder is created only when its phase begins.
 
 - After Whisper has used the graphics card, Python's normal clean-up crashes inside `ctranslate2` (reproduced on
   27 December 2026). Windows then kept the dying program for up to half a minute and a new start did nothing. So both programs
-  close everything and then end with `os._exit` (`core/ending.py`).
+  close everything and then end with `os._exit` (`core/ending.py`). A Whisper model must also never be freed before that,
+  or the crash still comes: `voice/speech_input.py` keeps every loaded one.

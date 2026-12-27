@@ -69,6 +69,9 @@ def sentences(pieces: Iterable[str]) -> Iterator[str]:
 class Speaker:
     def __init__(self, voice_file: Path, speed: float) -> None:
         self._voice = PiperVoice.load(voice_file)
+        self.set_speed(speed)
+
+    def set_speed(self, speed: float) -> None:
         self._config = SynthesisConfig(length_scale=1 / speed)
         self._windows_rate = max(-10, min(10, round((speed - 1) * 10)))
 

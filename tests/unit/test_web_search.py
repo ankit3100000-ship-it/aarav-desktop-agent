@@ -9,7 +9,7 @@ import pytest
 
 from aarav.mind.researcher import Researcher
 from aarav.tools.lookup import LookupFailed
-from aarav.tools.questions import Question
+from aarav.tools.questions import Question, search_topic
 from aarav.tools.secret_store import SecretStore
 from aarav.tools.web_search import KEY, WebFailed, WebSearch
 
@@ -190,7 +190,7 @@ def test_the_key_store():
 def test_he_becomes_a_name_before_searching():
     seen = []
     r = researcher(web(seen=seen))
-    r._client.stream_chat = lambda messages, temperature=None: iter(
+    r.client.stream_chat = lambda messages, temperature=None: iter(
         ["How many matches did Murali play?" if "understood alone" in messages[0]["content"] else messages[-1]["content"].splitlines()[-1]]
     )
     list(r.answer(fact("Who has the most Test wickets?"), 0))
@@ -204,7 +204,78 @@ def test_prices_of_today_are_searched_and_news_takes_over():
     r = researcher(web(seen=seen))
     answer = list(r.answer(price, 0))[0]
     assert "may not be from today" in answer and "Murali has 800 wickets." in answer
+    assert sent(seen[0]).endswith(" in India")
     assert str(date.today().year) not in sent(seen[0])  # or an old price is called today's
     r = researcher(web({}, 429))
     r._lookup = SimpleNamespace(news=lambda topic, hindi: [("Gold is up", "Mint")])
     assert "Gold is up" in list(r.answer(price, 0))[0] and r.source.startswith("Google News")
+
+
+@pytest.mark.parametrize(
+    "text, topic",
+    [
+        ("internet par search karo Virat Kohli", "virat kohli"),
+        ("mujhe internet se search karke batao ki dengue ke lakshan kya hain", "dengue ke lakshan kya hain"),
+        ("इंटरनेट पर सर्च करो सबसे महंगी कार", "सबसे महंगी कार"),
+        ("गूगल करके बताओ ताजमहल किसने बनाया", "ताजमहल किसने बनाया"),
+        ("search the internet for best laptops", "best laptops"),
+        ("net pe search karo", ""),
+        ("internet par search mat karo", None),
+        ("google kholo", None),
+        ("google chrome kholo", None),
+        ("Downloads mein resume search karo", None),
+        ("resume dhoondo", None),
+        ("internet nahi chal raha", None),
+    ],
+)
+def test_orders_to_search(text, topic):
+    assert search_topic(text) == topic
+
+
+def assistant(tmp_path):
+    from aarav.core.assistant import Assistant
+    from aarav.core.conversation import Conversation
+    from aarav.memory.database import MemoryDatabase
+    from aarav.memory.memory_manager import MemoryManager
+    from aarav.mind.support import Support
+
+    memory = MemoryManager(MemoryDatabase(tmp_path / "m.db"), "default", 800)
+    return Assistant(Echo(), Conversation("sys", 2000), memory, support=Support(), researcher=researcher(web()))
+
+
+def test_an_order_is_obeyed_even_after_a_sad_moment(tmp_path):
+    a = assistant(tmp_path)
+    a.prepare("main bahut dukhi hoon")
+    assert a.support.active and not a.prepare("Bihar ka mukhyamantri kaun hai").question
+    turn = a.prepare("internet se search karke batao Bihar ka mukhyamantri kaun hai")
+    assert turn.question.text == "bihar ka mukhyamantri kaun hai"
+    assert list(a.stream(turn)) == ["Murali has 800 wickets."]
+
+
+def test_an_order_without_a_topic(tmp_path):
+    a = assistant(tmp_path)
+    assert a.prepare("internet se search karo").fixed_reply == "Kya search karun?"
+    assert a.prepare("Virat Kohli").question.text == "Virat Kohli"
+    a.new_chat()
+    a.prepare("Bihar ka mukhyamantri kaun hai")
+    assert a.prepare("internet se search karke batao").question.text == "Bihar ka mukhyamantri kaun hai"
+    a.prepare("meri dost mujhse naraz hai")
+    assert a.prepare("internet se search karke batao").fixed_reply  # not sent without being told what
+
+
+def test_an_order_never_leaves_a_private_chat_or_sends_numbers(tmp_path):
+    a = assistant(tmp_path)
+    assert a.prepare("net par search karo 98765 43210").fixed_reply
+    a.online = False
+    assert a.prepare("internet par search karo Virat Kohli").fixed_reply
+    a.online = True
+    a.set_private(True)
+    turn = a.prepare("internet par search karo Virat Kohli")
+    assert turn.fixed_reply and not turn.question
+
+
+def test_another_model_also_answers_the_questions(tmp_path):
+    a = assistant(tmp_path)
+    other = Echo()
+    a.use_client(other)
+    assert a.client is a.researcher.client is other

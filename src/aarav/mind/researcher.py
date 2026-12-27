@@ -114,7 +114,7 @@ class Researcher:
         self._last = ""  # the last web answer with its question in English, for the same reason
         self.links: tuple[tuple[str, str], ...] = ()  # the websites behind the last answer
         self.problem = ""  # why the web search did not answer, for the window
-        self._client = client
+        self.client = client
         self._lookup = lookup
         self._before = ""  # the last fact question, for "aur wo kab bana tha?"
         self.source = ""  # where the last answer came from
@@ -155,6 +155,8 @@ class Researcher:
         # Without the date it finds the last winner of three years ago. With it, it calls an old price today's.
         if _FRESH.search(english) and not question.live:
             asked += f" (today is {date.today():%d %B %Y})"
+        if re.search(r"\b(?:price|cost|rate)\b", english, re.IGNORECASE) and "india" not in english.lower():
+            asked += " in India"  # or it answers in dollars
         try:
             answer = self.web.ask(asked)
         except WebFailed as exc:
@@ -200,6 +202,9 @@ class Researcher:
         if re.search(r"[\u0900-\u0963]", english):  # half translated: the rest is easier now
             english = self._ask(_TRANSLATE, english)
         english = self._one_line(english)
+        if question.strict and self.web and self.web.ready and (reply := self._from_web(question, english, column)):
+            yield reply
+            return
         title = self._line(_TITLE, english)
         if title.upper() == "NONE":
             if not question.strict and not re.search(r"\babout\b", english, re.IGNORECASE):
@@ -280,5 +285,5 @@ class Researcher:
 
     def _ask(self, task: str, text: str, warmth: float = 0) -> str:
         messages = [{"role": "system", "content": task}, {"role": "user", "content": text}]
-        reply = "".join(self._client.stream_chat(messages, temperature=warmth)).strip()
+        reply = "".join(self.client.stream_chat(messages, temperature=warmth)).strip()
         return re.sub(r"\*\*|__|\[\d+\]", "", reply)

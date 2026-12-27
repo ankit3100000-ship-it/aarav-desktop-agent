@@ -796,7 +796,7 @@ class MainWindow(QMainWindow):
                 label.setText("(no reply)")
             self._problem(error)
 
-        self._start("Thinking...", work, done, failed, piece)
+        self._start("Looking it up online..." if turn.question else "Thinking...", work, done, failed, piece)
 
     # ---------- voice ----------
 
@@ -982,10 +982,11 @@ class MainWindow(QMainWindow):
         dialog.apply_to(self._preferences)
         self._save_preferences()
         self._place_character()
-        self._voice = None  # reload with the new speed next time
+        if self._voice:
+            self._voice.set_speed(self._preferences.speech_speed)
         if self._preferences.model != client.model:
             brain = replace(self._settings.brain, model=self._preferences.model)
-            self._assistant.client = OllamaClient(brain, start_server=start_ollama)
+            self._assistant.use_client(OllamaClient(brain, start_server=start_ollama))
             client.close()
             self._note(f"Now using {brain.model}. The first reply will be slower.")
 

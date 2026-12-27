@@ -59,6 +59,7 @@ _ASKS = _word(
 _NEWS = _word(r"news|khabar\w*|headlines?|samachar|खबर\S*|समाचार|न्यूज|हेडलाइन\S*")
 _LIVE = _word(r"score|bhav|daam|price|rate|स्कोर|भाव|दाम|रेट|कीमत")
 _NOW = _word(r"aaj|abhi|today|now|latest|current|live|आज|अभी|ताजा")
+_TELL = _word(r"bata\w*|kya|what|tell|बता\S*|क्या")
 _WEATHER = _word(r"weather|mausam|temperature|tapman|taapman|barish|baarish|rain|forecast|मौसम|तापमान|बारिश|टेंपरेचर")
 _TOMORROW = _word(r"kal|tomorrow|कल")
 _FILLER = _word(  # what is left is the topic or the place
@@ -67,6 +68,45 @@ _FILLER = _word(  # what is left is the topic or the place
     r"|about|tell|give|show|any|for|bare|baare|ko|se|kuch|do|nayi|naya|aur|chal|कैस[ाीे]|कितन[ाी]|आज|अभी|कल|की|का|के|में|मे"
     r"|क्या|है|हैं|हो|होगी|होगा|रहेगा|रहेगी|रही|रहा|बताओ|बताइए|सुनाओ|दिखाओ|बडी|बडा|कोई|ताजा|बारे|को|से|कुछ|दो|नई|नया|और|चल|सुना"
 )
+
+
+# "internet par search karo", "google karke batao", "search the web for"
+_THE_WEB = r"(?:internet|inter net|net|google|gugal|web|online|इंटरनेट|इन्टरनेट|नेट|गूगल|गुगल|वेब|ऑनलाइन)"
+_TO_SEARCH = (
+    r"(?:search|serch|surch|dhoo?nd\w*|dhundh?\w*|khoj\w*|dekh(?:o|ke|kar|na|iye)|pata|find|look up"
+    r"|सर्च|सरच|ढूं?ढ\S*|ढूंड\S*|खोज\S*|देख(?:ो|के|कर|ना|िए)|पता)"
+)
+_DOING = r"(?: (?:kar(?:o|ke|na|kar|iye|do)?|kijiye|laga(?:o|ke|kar)?|कर(?:ो|के|ना|िए|कर|दो)?|कीजिए|लगा(?:ओ|के|कर)))*"
+_WITH_IT = r"(?: (?:se|par|pe|pr|per|me|mein|main|ka|ki|से|पर|पे|में|मे|का|की))?"
+_ORDER = re.compile(
+    rf"(?<!\S)(?:{_THE_WEB}{_WITH_IT} {_TO_SEARCH}{_DOING}|google (?:kar(?:o|ke|na|iye)|kijiye)|(?:गूगल|गुगल) कर(?:ो|के|ना|िए)"
+    rf"|{_TO_SEARCH}{_DOING} {_THE_WEB}{_WITH_IT}|(?:search|find|look up) (?:on |in )?(?:the )?{_THE_WEB}(?: for)?"
+    rf"|(?:search|सर्च) (?:karke|kar ke|करके|कर के))(?!\S)"
+)
+_AROUND = re.compile(  # words around the order that are not the topic
+    r"^(?:(?:mujhe|muje|zara|jara|please|plz|aarav|arav|tum|aap|to|aur|ki|ke|for|bata\w*|मुझे|जरा|प्लीज|आरव|तुम|आप|तो|और|कि|बता\S*) )+"
+    r"| (?:mujhe|please|bata(?:o|iye|na|do)|मुझे|बता(?:ओ|इए|ना|दो)|aur|और|ki|कि)$"
+)
+
+
+def search_topic(text: str) -> str | None:
+    """What the owner orders to be searched on the internet. "" when he does not say what, None without an order."""
+    plain = tidy(text)
+    topic, orders = _ORDER.subn(" ", plain)
+    if not orders or re.search(r"(?<!\S)(?:mat|nahin?|मत|नहीं)(?!\S)", _ORDER.split(plain)[-1][:12]):
+        return None
+    topic = " ".join(topic.split()) + " "
+    while (shorter := _AROUND.sub("", topic).strip() + " ") != topic:
+        topic = shorter
+    return topic.strip()
+
+
+def ordered_question(topic: str) -> Question | None:
+    """The owner says himself that this may go online, so it is only checked for numbers and addresses."""
+    if len(topic) > 200 or _PRIVATE.search(topic):
+        return None
+    usual = understand(topic)
+    return usual if usual and usual.kind != "fact" else Question("fact", topic, strict=True)
 
 
 def _rest(text: str, *patterns: re.Pattern) -> str:
@@ -90,7 +130,7 @@ def understand(text: str) -> Question | None:
             return Question("weather", text, place, bool(_TOMORROW.search(plain)))
     if _NEWS.search(plain):
         return Question("news", text, _rest(plain, _NEWS))
-    if _LIVE.search(plain) and (_NOW.search(plain) or _STRICT.search(plain)):
+    if _LIVE.search(plain) and (_NOW.search(plain) or _STRICT.search(plain) or _TELL.search(plain)):
         return Question("news", text, _rest(plain), live=True)
     if _STRICT.search(plain):
         return Question("fact", text, strict=True) if len(plain.split()) >= 3 else None

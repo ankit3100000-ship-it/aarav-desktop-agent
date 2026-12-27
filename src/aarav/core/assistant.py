@@ -19,7 +19,7 @@ from aarav.mind.safety import crisis_reply
 from aarav.mind.support import Support
 from aarav.tools.controls import Controls
 from aarav.tools.desktop_tools import DesktopTools, Words
-from aarav.tools.questions import Question, as_place
+from aarav.tools.questions import Question, as_place, ordered_question, search_topic
 from aarav.tools.questions import understand as understand_question
 from aarav.tools.reminders import Reminders
 
@@ -62,6 +62,19 @@ _DANCE_WORDS = {
 }
 
 
+_NO_SEARCH = (
+    "I cannot search the internet now: private chat is on, or 'Look things up online' is switched off in the menu.",
+    "Abhi internet par search nahi kar sakta: private chat chalu hai, ya menu mein 'Look things up online' band hai.",
+    "अभी इंटरनेट पर सर्च नहीं कर सकता: प्राइवेट चैट चालू है, या मेन्यू में ऑनलाइन खोज बंद है।",
+)
+_SEARCH_WHAT = ("What should I search for?", "Kya search karun?", "क्या सर्च करूँ?")
+_NO_NUMBERS = (
+    "I do not send phone numbers, e-mail addresses or very long texts to the internet.",
+    "Phone number, e-mail ya bahut lambi baat main internet par nahi bhejta.",
+    "फ़ोन नंबर, ईमेल या बहुत लंबी बात मैं इंटरनेट पर नहीं भेजता।",
+)
+
+
 @dataclass(frozen=True)
 class Turn:
     user_text: str
@@ -93,6 +106,8 @@ class Assistant:
         self.can_dance = False  # the window says so when the 3D character is there
         self.reminders = reminders  # only where something can ring: the desktop window
         self.private = False
+        self._said_before = ""
+        self._asked_what = False  # he just asked what to search for
         self.controls = controls
         self.support = support or Support()
         self.charm = Charm()
@@ -110,6 +125,8 @@ class Assistant:
         if wants_dance(text):
             words = _DANCE_WORDS[self.can_dance][("english", "hinglish", "hindi").index(language)]
             return Turn(text, [], fixed_reply=words, dance=self.can_dance)
+        if order := self._search_order(text):
+            return order
         # The order matters: "alarm band karo" and "awaaz band karo" must not mean "stop flirting".
         for part in (self.reminders, self.controls, self.support, self.charm):
             if part and (fixed := part.answer(text, language)):
@@ -121,6 +138,32 @@ class Assistant:
         notes = "\n".join(n for n in (self.support.note() or self.charm.note(), notes) if n)
         messages = self._chat.messages_for(text, notes, spoken)
         return Turn(text, messages, question=self._question(text))
+
+    def use_client(self, client: OllamaClient) -> None:
+        """Go on with another model."""
+        self.client = client
+        if self.researcher:
+            self.researcher.client = client
+
+    def _search_order(self, text: str) -> Turn | None:
+        """"Internet par search karo ...": he always obeys, or says why he cannot."""
+        waiting, self._asked_what = self._asked_what, False
+        before, self._said_before = self._said_before, text
+        topic = search_topic(text)
+        if topic is None and not (waiting and self.researcher and len(text.split()) <= 12):
+            return None
+        column = ("english", "hinglish", "hindi").index(self._language)
+        if not self.researcher or not self.online or self.private:
+            return Turn(text, [], fixed_reply=_NO_SEARCH[column])
+        if topic == "" and understand_question(before):  # "... kaun hai?" and then "internet se search karo"
+            topic = self._said_before = before
+        if topic == "":
+            self._asked_what = True
+            return Turn(text, [], fixed_reply=_SEARCH_WHAT[column])
+        question = ordered_question(topic or text)
+        if not question:
+            return Turn(text, [], fixed_reply=_NO_NUMBERS[column])
+        return Turn(text, self._chat.messages_for(text, "", False), question=question)
 
     def _question(self, text: str) -> Question | None:
         """What to look up online. Never in private chat or while someone talks about a hard moment."""
@@ -168,6 +211,7 @@ class Assistant:
 
     def new_chat(self) -> None:
         self._chat.clear()
+        self._said_before, self._asked_what = "", False
         self.charm.reset()
         self.support.reset()
         if self.researcher:

@@ -71,6 +71,10 @@ def record(wait_for_stop: Callable[[], object], max_seconds: float) -> np.ndarra
         return np.concatenate(blocks)[:limit] if blocks else np.zeros(0, np.float32)
 
 
+# Freeing a model that used the graphics card makes the program crash when it ends, so none is ever freed.
+_KEPT: list[WhisperModel] = []
+
+
 class _Whisper(WhisperModel):
     """Remembers the slow first half of the work, because one sentence is heard up to three times."""
 
@@ -112,13 +116,15 @@ class Transcriber:
             self._model = self._load(self._small, "cpu", "int8")
 
     def _load(self, model_dir: Path, device: str, compute_type: str) -> _Whisper:
-        return _Whisper(
+        model = _Whisper(
             str(model_dir),
             device=device,
             compute_type=compute_type,
             cpu_threads=self._cpu_threads,
             local_files_only=True,
         )
+        _KEPT.append(model)
+        return model
 
     def _run(self, audio: np.ndarray, **options: object) -> tuple[str, object]:
         segments, info = self._model.transcribe(audio, **_STEADY, **options)
