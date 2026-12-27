@@ -168,6 +168,20 @@ A module's folder is created only when its phase begins.
   questions were tried while this was built. In the last runs one was wrong (most Test wickets: Warne instead of
   Muralitharan) and about one in ten was refused by Wikipedia for asking too fast. The Hindi is sometimes clumsy.
 
+## Google Search
+
+- `tools/google_search.py` asks Gemini 2.5 Flash-Lite with its `google_search` tool. On 27 December 2026 this was the
+  only model whose price list named free searches (500 a day). A reply from any other model switches Google off, since
+  Google redirects retired models and searches with newer ones are not free.
+- `tools/questions.py` still decides alone what may go online. Only fact questions go to Google; for "aur wo kab
+  bana tha?" the question before goes along. News and weather keep their sources.
+- An answer without websites came from the model's memory and is not used. Then, and on every error, Wikipedia is asked.
+- Google's terms: its answer is shown unchanged with its links and search suggestions, and is not given to another
+  model. So Gemini writes the Hindi itself and the chat history keeps only a note that Google answered. The window
+  shows the suggestions as plain links, because Qt labels do not draw Google's own design.
+- `tools/secret_store.py` keeps the key in the Windows Credential Manager. A key is switched on only after one
+  harmless test question worked.
+
 ## Hearing the owner (12 real sentences, 26 December 2026)
 
 - 10 of 12 were right apart from spelling. "Dance karo" came out as "जास करो" and "Chrome kholo" as "Rómkolo";

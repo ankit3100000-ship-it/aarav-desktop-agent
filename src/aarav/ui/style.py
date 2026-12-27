@@ -1,7 +1,7 @@
 """Colours and the application icon."""
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QPixmap
 
 ACCENT = "#4FB3A5"
 
@@ -12,6 +12,7 @@ QLabel#status, QLabel#muted { color: #94A1AC; font-size: 12px; }
 QLabel#user { background: #265A56; border-radius: 12px; padding: 9px 13px; }
 QLabel#aarav { background: #212932; border-radius: 12px; padding: 9px 13px; }
 QLabel#note { color: #94A1AC; font-size: 12px; padding: 2px 6px; }
+QLabel#links { color: #94A1AC; font-size: 12px; padding: 2px 6px; }
 QScrollArea { border: none; }
 QScrollBar:vertical { background: transparent; width: 10px; margin: 0; }
 QScrollBar::handle:vertical { background: #3A4652; border-radius: 5px; min-height: 30px; }
@@ -53,3 +54,10 @@ def avatar(size: int, colour: str = ACCENT) -> QPixmap:
     painter.drawText(QRectF(0, 0, size, size), Qt.AlignmentFlag.AlignCenter, "A")
     painter.end()
     return pixmap
+
+
+def link_colours(palette: QPalette) -> QPalette:
+    """Links cannot be coloured in the style sheet, and Windows' dark blue is unreadable here."""
+    for role in (QPalette.ColorRole.Link, QPalette.ColorRole.LinkVisited):
+        palette.setColor(role, QColor("#7FB5FF"))
+    return palette

@@ -7,10 +7,11 @@ import winsound
 from datetime import datetime
 from collections.abc import Callable, Iterator
 from dataclasses import replace
+from html import escape
 from pathlib import Path
 
-from PySide6.QtCore import QLockFile, QPoint, Qt, QTimer, Slot
-from PySide6.QtGui import QAction, QCloseEvent, QResizeEvent
+from PySide6.QtCore import QLockFile, QPoint, Qt, QTimer, QUrl, Slot
+from PySide6.QtGui import QAction, QCloseEvent, QDesktopServices, QResizeEvent
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import (
     QApplication,
@@ -42,12 +43,14 @@ from aarav.memory.memory_manager import MemoryManager
 from aarav.tools import startup
 from aarav.tools.controls import Controls
 from aarav.tools.desktop_tools import DesktopTools
+from aarav.tools.google_search import GoogleAnswer, GoogleSearch
 from aarav.tools.lookup import Lookup
 from aarav.tools.reminders import Reminder, Reminders
+from aarav.tools.secret_store import SecretStore
 from aarav.ui import avatar_file
 from aarav.ui.character import Character, Mood
-from aarav.ui.dialogs import MemoryDialog, SettingsDialog, confirm_and_save
-from aarav.ui.style import STYLE, app_icon, avatar
+from aarav.ui.dialogs import GoogleKeyDialog, MemoryDialog, SettingsDialog, confirm_and_save
+from aarav.ui.style import STYLE, app_icon, avatar, link_colours
 from aarav.ui.dance import BEATS, BEATS_A_MINUTE, SECONDS
 from aarav.ui.worker import Worker
 from aarav.voice.beat import RATE, drum_loop
@@ -90,6 +93,7 @@ class MainWindow(QMainWindow):
         self._preferences = preferences
         assistant.charm.allowed = preferences.flirting
         assistant.online = preferences.online
+        self.secrets = SecretStore()
         self._preferences_path = settings.data_dir / "preferences.json"
         self._told_hearing = False
         self._voice = None
@@ -253,8 +257,11 @@ class MainWindow(QMainWindow):
         autostart = add("Start with Windows", self._autostart_clicked, True)
         flirting = add("Light flirting (asks first)", self._flirting_clicked, True)
         online = add("Look things up online", self._online_clicked, True)
+        google = add("Use Google Search", self._google_clicked, True)
         menu.addSeparator()
         when_free = [
+            google,
+            add("Google key...", self._change_google_key),
             add("Memory", self._open_memory),
             add("Settings", self._open_settings),
             add("Change 3D character...", self._choose_character),
@@ -269,6 +276,7 @@ class MainWindow(QMainWindow):
             autostart.setChecked(startup.is_on())
             flirting.setChecked(self._preferences.flirting)
             online.setChecked(self._preferences.online)
+            google.setChecked(self._google_on())
             roaming.setEnabled(self._companion is not None)
             for item in when_free:
                 item.setEnabled(not self.busy)
@@ -373,6 +381,74 @@ class MainWindow(QMainWindow):
             if self._preferences.online
             else "I no longer look anything up online."
         )
+
+    def _google(self) -> GoogleSearch | None:
+        return self._assistant.researcher.google if self._assistant.researcher else None
+
+    def _google_on(self) -> bool:
+        return bool(self._google() and self._google().ready and self._preferences.online)
+
+    def _google_clicked(self) -> None:
+        if not self._google():
+            return
+        if self._google_on():
+            self._set_google(False)
+            self._note("Google Search is off. I look facts up in Wikipedia.")
+        elif self._google().key:
+            self._check_google()
+        else:
+            self._change_google_key()
+
+    def _set_google(self, on: bool) -> None:
+        self._preferences.google = self._google().on = on
+        if on:
+            self._preferences.online = self._assistant.online = True
+        self._save_preferences()
+
+    def _change_google_key(self) -> None:
+        if not (google := self._google()):
+            return
+        dialog = GoogleKeyDialog(self, bool(google.key))
+        if not dialog.exec():
+            return
+        try:
+            if dialog.key:
+                self.secrets.save(dialog.key)
+            else:
+                self.secrets.delete()
+        except OSError as exc:
+            self._problem(str(exc))
+            return
+        google.key = dialog.key
+        if dialog.key:
+            self._check_google()
+        else:
+            self._set_google(False)
+            self._note("The Google key is deleted from this laptop.")
+
+    def _check_google(self) -> None:
+        """One harmless question shows whether the key works, before it is switched on."""
+
+        def works(_: object) -> None:
+            self._set_google(True)
+            self._note("Google Search is on. Only your question goes to Google. Ask me something!")
+
+        def fails(error: str) -> None:
+            self._set_google(False)
+            self._problem(f"{error} Google Search stays off; I use Wikipedia.")
+
+        self._start("Checking the Google key...", lambda _: self._google().ask("भारत की राजधानी क्या है?", 2), works, fails)
+
+    def _show_google_links(self, answer: GoogleAnswer) -> None:
+        """The websites, and the search suggestions that Google requires next to its answers."""
+        links = " | ".join(f'<a href="{escape(url)}">{escape(name)}</a>' for name, url in answer.links)
+        for html in filter(None, (links, answer.suggestions.replace("</a><a", "</a> &nbsp; <a"))):
+            label = QLabel(html)
+            label.setObjectName("links")
+            label.setTextFormat(Qt.TextFormat.RichText)
+            label.setWordWrap(True)
+            label.linkActivated.connect(_open_website)
+            self._messages.addWidget(label)
 
     def _flirting_clicked(self) -> None:
         self._preferences.flirting = not self._preferences.flirting
@@ -691,6 +767,10 @@ class MainWindow(QMainWindow):
             if self._assistant.source:
                 self._note(f"Source - {self._assistant.source}")
                 self._caption(f"{label.text()}\n({self._assistant.source})")
+                if answer := self._assistant.researcher.from_google:
+                    self._show_google_links(answer)
+            if self._assistant.researcher and turn.question and (problem := self._assistant.researcher.problem):
+                self._note(f"{problem} I used Wikipedia instead.")
             if correction := self._assistant.finish(turn, "".join(parts)):
                 self._bubble(correction, "aarav")
             if voice_error:
@@ -995,6 +1075,11 @@ class MainWindow(QMainWindow):
             QApplication.quit()
 
 
+def _open_website(address: str) -> None:
+    if address.startswith("https://"):
+        QDesktopServices.openUrl(QUrl(address))
+
+
 def greeting(now: datetime, language: str) -> str:
     """"Good night" is a farewell, so late hours get "Good evening" too."""
     part = 0 if 4 <= now.hour < 12 else 1 if 12 <= now.hour < 17 else 2
@@ -1060,6 +1145,7 @@ def main() -> int:
     app.setApplicationName("AARAV")
     app.setQuitOnLastWindowClosed(False)
     app.setStyleSheet(STYLE)
+    app.setPalette(link_colours(app.palette()))
     client = database = None
     try:
         settings = load_settings()
@@ -1072,6 +1158,8 @@ def main() -> int:
                 )
             return 0
         preferences = Preferences.load(settings.data_dir / "preferences.json")
+        google = GoogleSearch(SecretStore().read())
+        google.on = preferences.google
         brain = replace(settings.brain, model=preferences.model or settings.brain.model)
         client = OllamaClient(brain, start_server=start_ollama)
         database = MemoryDatabase(settings.data_dir / "memory.db")
@@ -1083,7 +1171,7 @@ def main() -> int:
             Reminders(settings.data_dir / "reminders.json"),
             Controls(),
             Support(settings.data_dir / "what_helped.json"),
-            Researcher(client, Lookup()),
+            Researcher(client, Lookup(), google),
         )
         window = MainWindow(settings, assistant, preferences)
         server = listen_for_second_start(_server_name(), window.show_window)  # noqa: F841

@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 
 from aarav.brain.ollama_client import OllamaClient
+from aarav.tools.google_search import GoogleAnswer, GoogleFailed, GoogleSearch
 from aarav.tools.lookup import Found, Lookup, LookupFailed, Pages, invented_numbers
 from aarav.tools.questions import Question
 from aarav.tools.sounds import alike, latin, tidy
@@ -91,7 +92,10 @@ def _content(text: str) -> list[str]:
 
 
 class Researcher:
-    def __init__(self, client: OllamaClient, lookup: Lookup) -> None:
+    def __init__(self, client: OllamaClient, lookup: Lookup, google: GoogleSearch | None = None) -> None:
+        self.google = google
+        self.from_google: GoogleAnswer | None = None  # the last answer, if Google gave it
+        self.problem = ""  # why Google did not answer, for the window
         self._client = client
         self._lookup = lookup
         self._before = ""  # the last fact question, for "aur wo kab bana tha?"
@@ -100,18 +104,22 @@ class Researcher:
         self.finished = True
 
     def reset(self) -> None:
-        self._before = self.source = ""
+        self._before = self.source = self.problem = ""
+        self.from_google = None
         self.asked_city = False
 
     def answer(self, question: Question, column: int) -> Iterator[str]:
         """Yield the answer. If self.finished is False then, the model must go on in its own words."""
         self.finished = True
-        self.source = ""
+        self.source = self.problem = ""
+        self.from_google = None
         try:
             if question.kind == "weather":
                 yield self._weather(question, column)
             elif question.kind == "news":
                 yield self._news(question, column)
+            elif self.google and self.google.ready and (text := self._from_google(question, column)):
+                yield text
             else:
                 yield from self._fact(question, column)
         except LookupFailed as exc:
@@ -119,6 +127,23 @@ class Researcher:
                 yield (_OFFLINE if exc.offline else _BUSY)[column]
             else:
                 yield from self._from_memory(column)
+
+    def _from_google(self, question: Question, column: int) -> str:
+        """The answer in Google's own words, or "" when Wikipedia must do."""
+        asked = question.text
+        if self._before and _REFERS_BACK.search(asked):
+            asked = f"The question before was: {self._before}\nQuestion: {asked}"
+        try:
+            answer = self.google.ask(asked, column)
+        except GoogleFailed as exc:
+            self.problem = str(exc)
+            if exc.stop:
+                self.google.on = False
+            return ""
+        self.from_google = answer
+        self.source = "Google Search: " + ", ".join(name for name, _ in answer.links[:4])
+        self._before = question.text
+        return answer.text
 
     def _from_memory(self, column: int) -> Iterator[str]:
         self.finished = False

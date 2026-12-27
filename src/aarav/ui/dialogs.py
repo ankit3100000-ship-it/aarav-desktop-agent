@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QInputDialog,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMessageBox,
@@ -24,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from aarav.core.preferences import Preferences
 from aarav.memory.memory_manager import CATEGORIES, MemoryManager, MemoryRefused
+from aarav.tools.google_search import KEY
 
 
 def confirm_and_save(parent: QWidget, memory: MemoryManager, text: str = "") -> bool:
@@ -40,6 +42,48 @@ def confirm_and_save(parent: QWidget, memory: MemoryManager, text: str = "") -> 
     except MemoryRefused as exc:
         QMessageBox.warning(parent, "Not saved", str(exc))
         return False
+
+
+class GoogleKeyDialog(QDialog):
+    """Asks for the key. key is the new one, or "" to delete the saved one."""
+
+    def __init__(self, parent: QWidget, saved: bool) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Google key")
+        self.setMinimumWidth(480)
+        self.key = ""
+        text = QLabel(
+            "Google Search ke liye apni free key yahan daaliye. Key yahan banti hai: "
+            '<a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a><br><br>'
+            "<b>Google mein card ya billing mat jodiye</b>, tabhi ye free rahega.<br>"
+            "Free key par Google aapke sawaal apne products sudharne mein istemaal kar sakta hai, aur log bhi "
+            "unhe padh sakte hain. Isliye niji baat sawaal mein mat likhiye. Aapki awaaz, yaadein, files aur "
+            "private chat kabhi nahi bheji jaati.<br><br>"
+            "Key sirf is laptop ke Windows Credential Manager mein rahegi."
+        )
+        text.setWordWrap(True)
+        text.setOpenExternalLinks(True)
+        self._field = QLineEdit()
+        self._field.setEchoMode(QLineEdit.EchoMode.Password)
+        self._field.setPlaceholderText("Key saved. Paste a new one to replace it." if saved else "Paste the key here")
+        self._problem = QLabel()
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self._save)
+        buttons.rejected.connect(self.reject)
+        if saved:
+            delete = buttons.addButton("Delete key", QDialogButtonBox.ButtonRole.DestructiveRole)
+            delete.clicked.connect(self.accept)
+        layout = QVBoxLayout(self)
+        for widget in (text, self._field, self._problem, buttons):
+            layout.addWidget(widget)
+
+    def _save(self) -> None:
+        key = self._field.text().strip()
+        if KEY.fullmatch(key):
+            self.key = key
+            self.accept()
+        else:
+            self._problem.setText("Ye poori key nahi lagti. Dobara copy karke paste kijiye.")
 
 
 class MemoryDialog(QDialog):

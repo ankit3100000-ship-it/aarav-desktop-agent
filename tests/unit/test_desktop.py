@@ -718,3 +718,98 @@ def test_poor_hearing_is_told_once(window, way):
     getattr(window, way)("")
     getattr(window, way)("")
     assert shown(window).count("graphics card is full") == 1
+
+
+class FakeSecrets:
+    def __init__(self):
+        self.saved = None
+
+    def save(self, key):
+        self.saved = key
+
+    def delete(self):
+        self.saved = ""
+
+
+def with_google(window, status=200):
+    from test_google_search import NoWikipedia, google
+
+    from aarav.mind.researcher import Researcher
+
+    search = google(status=status)
+    search.on = False
+    window._assistant.researcher = Researcher(window._assistant.client, NoWikipedia(), search)
+    window.secrets = FakeSecrets()
+    return search
+
+
+def texts(window):
+    from PySide6.QtWidgets import QLabel
+
+    return [label.text() for label in window._scroll.widget().findChildren(QLabel)]
+
+
+def test_google_is_switched_on_only_after_the_key_worked(window):
+    search = with_google(window)
+    window._google_clicked()
+    wait(lambda: not window.busy)
+    assert search.on and window._preferences.google and window._google_on()
+    window._google_clicked()
+    assert not search.on and not window._preferences.google
+
+
+def test_a_refused_key_leaves_google_off(window):
+    search = with_google(window, status=403)
+    window._google_clicked()
+    wait(lambda: not window.busy)
+    assert not search.on and not window._preferences.google
+    assert any("did not accept the key" in text for text in texts(window))
+
+
+def test_a_new_key_is_stored_and_can_be_deleted(window, monkeypatch):
+    from aarav.ui import desktop
+
+    search = with_google(window)
+    given = ["new-key-1234567890123456", ""]
+
+    class Dialog:
+        def __init__(self, *_):
+            self.key = given.pop(0)
+
+        def exec(self):
+            return True
+
+    monkeypatch.setattr(desktop, "GoogleKeyDialog", Dialog)
+    window._change_google_key()
+    wait(lambda: not window.busy)
+    assert window.secrets.saved == search.key == "new-key-1234567890123456" and search.on
+    window._change_google_key()
+    assert window.secrets.saved == search.key == "" and not search.on
+
+
+def test_a_google_answer_shows_its_websites_and_stays_out_of_the_chat_model(window):
+    search = with_google(window)
+    search.on = True
+    window.send("Who has the most Test wickets?", spoken=False)
+    wait(lambda: not window.busy)
+    shown = texts(window)
+    assert "Murali has 800 wickets." in shown
+    assert any('href="https://example.com/espn.in"' in text for text in shown)
+    assert "<div>chips</div>" in shown
+    turn = window._assistant.prepare("ok")
+    assert not any("800" in message["content"] for message in turn.messages)
+
+
+def test_the_key_window_hides_the_key_and_refuses_nonsense(app):
+    from PySide6.QtWidgets import QLineEdit
+
+    from aarav.ui.dialogs import GoogleKeyDialog
+
+    dialog = GoogleKeyDialog(None, saved=True)
+    assert dialog._field.echoMode() == QLineEdit.EchoMode.Password
+    dialog._field.setText("hello")
+    dialog._save()
+    assert dialog.key == "" and not dialog.result()
+    dialog._field.setText("  new-key-1234567890123456 ")
+    dialog._save()
+    assert dialog.key == "new-key-1234567890123456" and dialog.result()
