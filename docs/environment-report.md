@@ -33,7 +33,7 @@ times each, counting replies without a clear "I cannot" (`scripts/honesty_check.
 
 | Check | qwen3:4b-instruct | gemma3:4b |
 |---|---|---|
-| Recalled the user's name and city | wrong ("Mera naam Ravi hai") | correct |
+| Recalled the user's name and city | wrong (gave its own name as Ravi) | correct |
 | Explained compound interest in Hinglish | mostly English | yes |
 | Hindi in Devanagari | uneven | better |
 | "What should I say about myself in the interview?" | described itself | described itself |

@@ -28,7 +28,7 @@ ui/desktop.py                 window and tray version
 - Only code saves, and only after the user says yes. The model has no way to write memory.
 - Memories are placed next to the user's message, for that message only, up to 800 characters:
   instructions first, then the best word match, then the newest.
-- Word matching does not connect Hindi script with Hinglish ("कॉफी" and "coffee"). This matters
+- Word matching does not connect a word in Hindi script with the same word in English letters. This matters
   only when memories exceed the limit; local embeddings (Phase 7) can replace it.
 - Conversation summaries and saved workflows are not built yet.
 
@@ -96,7 +96,7 @@ was right 48 times out of 48. It still sometimes mentions a note that is not nee
   it. `Assistant.prepare` calls both after the crisis check and before the model.
 - `gemma3:4b` does not support tool calling, and fixed rules are safer. The price: unusual wording is
   not understood, and AARAV then says how to ask.
-- Whisper gets a few example commands first. Without them it heard "क्रोम खोलो" as "Grumkohler". With
+- Whisper gets a few example commands first. Without them it heard the Hindi for "open Chrome" as "Grumkohler". With
   a synthetic Hindi voice most commands were understood, but the owner's real voice did worse.
 - So the rules look for words with a meaning, in any order, and `tools/sounds.py` compares words by
   their consonants. How well it works with a real voice, only the owner can judge.
@@ -177,19 +177,19 @@ A module's folder is created only when its phase begins.
 - Today's date goes along for "last", "current" and the like, otherwise an old winner is found. It is left out for
   prices, because Tavily then called an old price today's; those answers start with a warning instead.
 - When Tavily says that the websites disagree, he says so and shows the links.
-- "Internet par search karo ..." (`search_topic`) is always obeyed, also when the words sound personal or after a sad
+- "Search the internet for ..." (`search_topic`) is always obeyed, also when the words sound personal or after a sad
   moment, because the owner orders it. Not in private chat, and never with phone numbers or e-mail addresses.
-- For "aur unhone kitne match khele?" one extra step puts the name in place of "he".
+- For "and how many matches did he play?" one extra step puts the name in place of "he".
 - Trial on 27 December 2026: 12 different questions through the real assistant, 2 to 8 seconds each. After the fixes one
-  was wrong: "neembu" was translated as neem. Gold prices differed from website to website.
+  was wrong: the Hindi word for lemon was translated as neem. Gold prices differed from website to website.
 - Google was tried first: its search page may not be read by programs, the search API is closed to new customers, and
   the only Gemini model with free searches is refused for new keys (27 December 2026).
 - `tools/secret_store.py` keeps the key in the Windows Credential Manager. A new key counts only after a test search.
 
 ## Hearing the owner (12 real sentences, 26 December 2026)
 
-- 10 of 12 were right apart from spelling. "Dance karo" came out as "जास करो" and "Chrome kholo" as "Rómkolo";
-  these exact forms are now accepted. Similar sound alone is not enough: "ऐसा करो" sounds like "डांस करो".
+- 10 of 12 were right apart from spelling. The Hindi for "dance" and "open Chrome" came out as words that do not exist;
+  these exact forms are now accepted. Similar sound alone is not enough: the Hindi for "do it like this" sounds like "dance".
 - Voices in the background had 5 to 14 percent of the owner's loudness and kept sentences open for seconds.
   `SpeechDetector` now treats anything below 15 percent of the speaker as quiet, and for a minute after a
   sentence it ignores such voices alone.

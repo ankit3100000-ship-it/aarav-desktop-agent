@@ -14,7 +14,7 @@
   the user but not given to the model, because a name could contain instructions.
 - Only documents, pictures, videos and music are opened. Programs, scripts, shortcuts and web pages
   are refused, and the file must still be inside an approved folder at that moment.
-- "Khol diya" is said only when Windows accepted the request. It does not prove what the app did next.
+- "Opened" is said only when Windows accepted the request. It does not prove what the app did next.
 - With hands-free on, a voice from a TV could open an app, or show file names on screen.
 - Reminder texts are stored unencrypted in the user's folder, only when the user asks for a reminder,
   also in a private chat.

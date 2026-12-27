@@ -13,7 +13,8 @@ back in Hindi, Hinglish or English. The AI model, the hearing and the voice run 
 
 ## What AARAV can do
 
-He understands these in English, Hindi and Hinglish.
+He understands these in English, Hindi and Hinglish (Hindi in English letters). That is why the code and its tests
+contain Hindi words: they are what he listens for and what he says.
 
 | | Say or type | What he does |
 |---|---|---|
