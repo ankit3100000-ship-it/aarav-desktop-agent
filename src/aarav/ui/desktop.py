@@ -44,13 +44,13 @@ from aarav.memory.memory_manager import MemoryManager
 from aarav.tools import startup
 from aarav.tools.controls import Controls
 from aarav.tools.desktop_tools import DesktopTools
-from aarav.tools.google_search import GoogleAnswer, GoogleSearch
 from aarav.tools.lookup import Lookup
 from aarav.tools.reminders import Reminder, Reminders
 from aarav.tools.secret_store import SecretStore
+from aarav.tools.web_search import WebSearch
 from aarav.ui import avatar_file
 from aarav.ui.character import Character, Mood
-from aarav.ui.dialogs import GoogleKeyDialog, MemoryDialog, SettingsDialog, confirm_and_save
+from aarav.ui.dialogs import WebKeyDialog, MemoryDialog, SettingsDialog, confirm_and_save
 from aarav.ui.style import STYLE, app_icon, avatar, link_colours
 from aarav.ui.dance import BEATS, BEATS_A_MINUTE, SECONDS
 from aarav.ui.worker import Worker
@@ -259,9 +259,9 @@ class MainWindow(QMainWindow):
         autostart = add("Start with Windows", self._autostart_clicked, True)
         flirting = add("Light flirting (asks first)", self._flirting_clicked, True)
         online = add("Look things up online", self._online_clicked, True)
-        google = add("Use Google Search", self._google_clicked, True)
+        web = add("Search the whole web", self._web_clicked, True)
         menu.addSeparator()
-        add("Google key...", self._change_google_key)
+        add("Web search key...", self._change_web_key)
         when_free = [
             add("Memory", self._open_memory),
             add("Settings", self._open_settings),
@@ -277,7 +277,7 @@ class MainWindow(QMainWindow):
             autostart.setChecked(startup.is_on())
             flirting.setChecked(self._preferences.flirting)
             online.setChecked(self._preferences.online)
-            google.setChecked(self._google_on())
+            web.setChecked(self._web_on())
             roaming.setEnabled(self._companion is not None)
             for item in when_free:
                 item.setEnabled(not self.busy)
@@ -383,31 +383,31 @@ class MainWindow(QMainWindow):
             else "I no longer look anything up online."
         )
 
-    def _google(self) -> GoogleSearch | None:
-        return self._assistant.researcher.google if self._assistant.researcher else None
+    def _web(self) -> WebSearch | None:
+        return self._assistant.researcher.web if self._assistant.researcher else None
 
-    def _google_on(self) -> bool:
-        return bool(self._google() and self._google().ready and self._preferences.online)
+    def _web_on(self) -> bool:
+        return bool(self._web() and self._web().ready and self._preferences.online)
 
-    def _google_clicked(self) -> None:
-        if not self._google():
+    def _web_clicked(self) -> None:
+        if not self._web():
             return
-        if self._google_on():
-            self._set_google(False)
-            self._note("Google Search is off. I look facts up in Wikipedia.")
-        elif self._google().key:
-            self._check_google()
+        if self._web_on():
+            self._set_web(False)
+            self._note("I no longer search the whole web. I look facts up in Wikipedia.")
+        elif self._web().key:
+            self._check_web()
         else:
-            self._change_google_key()
+            self._change_web_key()
 
-    def _set_google(self, on: bool) -> None:
-        self._preferences.google = self._google().on = on
+    def _set_web(self, on: bool) -> None:
+        self._preferences.web_search = self._web().on = on
         if on:
             self._preferences.online = self._assistant.online = True
         self._save_preferences()
 
-    def _change_google_key(self) -> None:
-        if not (google := self._google()):
+    def _change_web_key(self) -> None:
+        if not (web := self._web()):
             return
         if self._key_window_open:
             return
@@ -415,11 +415,11 @@ class MainWindow(QMainWindow):
         self._end_waiting()
         self.stop()
         self.show_window()  # or the key window and the result of the check could stay unseen
-        dialog = GoogleKeyDialog(self, bool(google.key))
+        dialog = WebKeyDialog(self, bool(web.key))
         saved = dialog.exec()
         self._key_window_open = False
         if not saved:
-            self._note("No key was saved. Google Search stays as it was.")
+            self._note("No key was saved. Nothing has changed.")
             self._listen_hands_free()
             return
         try:
@@ -431,40 +431,37 @@ class MainWindow(QMainWindow):
             self._problem(str(exc))
             self._listen_hands_free()
             return
-        google.key = dialog.key
+        web.key = dialog.key
         if dialog.key:
-            self._check_google()
+            self._check_web()
         else:
-            self._set_google(False)
-            self._note("The Google key is deleted from this laptop.")
+            self._set_web(False)
+            self._note("The web search key is deleted from this laptop.")
             self._listen_hands_free()
 
-    def _check_google(self) -> None:
+    def _check_web(self) -> None:
         """One harmless question shows whether the key works, before it is switched on."""
         if self.busy:  # he may still be thinking, or loading his voice
-            QTimer.singleShot(100, self._check_google)
+            QTimer.singleShot(100, self._check_web)
             return
 
         def works(_: object) -> None:
-            self._set_google(True)
-            self._note("Google Search is on. Only your question goes to Google. Ask me something!")
+            self._set_web(True)
+            self._note("Web search is on. Only your question goes to Tavily. Ask me something!")
 
         def fails(error: str) -> None:
-            self._set_google(False)
-            self._problem(f"{error} Google Search stays off; I use Wikipedia.")
+            self._set_web(False)
+            self._problem(f"{error} Web search stays off; I use Wikipedia.")
 
-        self._start("Checking the Google key...", lambda _: self._google().ask("भारत की राजधानी क्या है?", 2), works, fails)
+        self._start("Checking the web search key...", lambda _: self._web().ask("What is the capital of India?"), works, fails)
 
-    def _show_google_links(self, answer: GoogleAnswer) -> None:
-        """The websites, and the search suggestions that Google requires next to its answers."""
-        links = " | ".join(f'<a href="{escape(url)}">{escape(name)}</a>' for name, url in answer.links)
-        for html in filter(None, (links, answer.suggestions.replace("</a><a", "</a> &nbsp; <a"))):
-            label = QLabel(html)
-            label.setObjectName("links")
-            label.setTextFormat(Qt.TextFormat.RichText)
-            label.setWordWrap(True)
-            label.linkActivated.connect(_open_website)
-            self._messages.addWidget(label)
+    def _show_links(self, links: tuple[tuple[str, str], ...]) -> None:
+        label = QLabel(" | ".join(f'<a href="{escape(url)}">{escape(name)}</a>' for name, url in links))
+        label.setObjectName("links")
+        label.setTextFormat(Qt.TextFormat.RichText)
+        label.setWordWrap(True)
+        label.linkActivated.connect(_open_website)
+        self._messages.addWidget(label)
 
     def _flirting_clicked(self) -> None:
         self._preferences.flirting = not self._preferences.flirting
@@ -783,8 +780,8 @@ class MainWindow(QMainWindow):
             if self._assistant.source:
                 self._note(f"Source - {self._assistant.source}")
                 self._caption(f"{label.text()}\n({self._assistant.source})")
-                if answer := self._assistant.researcher.from_google:
-                    self._show_google_links(answer)
+                if self._assistant.researcher.links:
+                    self._show_links(self._assistant.researcher.links)
             if self._assistant.researcher and turn.question and (problem := self._assistant.researcher.problem):
                 self._note(f"{problem} I used Wikipedia instead.")
             if correction := self._assistant.finish(turn, "".join(parts)):
@@ -1178,8 +1175,8 @@ def run() -> int:
                 )
             return 0
         preferences = Preferences.load(settings.data_dir / "preferences.json")
-        google = GoogleSearch(SecretStore().read())
-        google.on = preferences.google
+        web = WebSearch(SecretStore().read())
+        web.on = preferences.web_search
         brain = replace(settings.brain, model=preferences.model or settings.brain.model)
         client = OllamaClient(brain, start_server=start_ollama)
         database = MemoryDatabase(settings.data_dir / "memory.db")
@@ -1191,7 +1188,7 @@ def run() -> int:
             Reminders(settings.data_dir / "reminders.json"),
             Controls(),
             Support(settings.data_dir / "what_helped.json"),
-            Researcher(client, Lookup(), google),
+            Researcher(client, Lookup(), web),
         )
         window = MainWindow(settings, assistant, preferences)
         server = listen_for_second_start(_server_name(), window.show_window)  # noqa: F841

@@ -168,19 +168,21 @@ A module's folder is created only when its phase begins.
   questions were tried while this was built. In the last runs one was wrong (most Test wickets: Warne instead of
   Muralitharan) and about one in ten was refused by Wikipedia for asking too fast. The Hindi is sometimes clumsy.
 
-## Google Search
+## The whole web
 
-- `tools/google_search.py` asks Gemini 2.5 Flash-Lite with its `google_search` tool. On 27 December 2026 this was the
-  only model whose price list named free searches (500 a day). A reply from any other model switches Google off, since
-  Google redirects retired models and searches with newer ones are not free.
-- `tools/questions.py` still decides alone what may go online. Only fact questions go to Google; for "aur wo kab
-  bana tha?" the question before goes along. News and weather keep their sources.
-- An answer without websites came from the model's memory and is not used. Then, and on every error, Wikipedia is asked.
-- Google's terms: its answer is shown unchanged with its links and search suggestions, and is not given to another
-  model. So Gemini writes the Hindi itself and the chat history keeps only a note that Google answered. The window
-  shows the suggestions as plain links, because Qt labels do not draw Google's own design.
-- `tools/secret_store.py` keeps the key in the Windows Credential Manager. A key is switched on only after one
-  harmless test question worked.
+- `tools/web_search.py` asks Tavily (1 credit per question, 1,000 free a month). The question goes out in English, as the
+  local model translated it, and Tavily's own short answer comes back. The local model only turns it into Hindi.
+- `tools/questions.py` still decides alone what may go online. Facts and prices are searched; news and weather keep
+  their sources. On every error, or without a key, Wikipedia or Google News is used.
+- Today's date goes along for "last", "current" and the like, otherwise an old winner is found. It is left out for
+  prices, because Tavily then called an old price today's; those answers start with a warning instead.
+- When Tavily says that the websites disagree, he says so and shows the links.
+- For "aur unhone kitne match khele?" one extra step puts the name in place of "he".
+- Trial on 27 December 2026: 12 different questions through the real assistant, 2 to 8 seconds each. After the fixes one
+  was wrong: "neembu" was translated as neem. Gold prices differed from website to website.
+- Google was tried first: its search page may not be read by programs, the search API is closed to new customers, and
+  the only Gemini model with free searches is refused for new keys (27 December 2026).
+- `tools/secret_store.py` keeps the key in the Windows Credential Manager. A new key counts only after a test search.
 
 ## Hearing the owner (12 real sentences, 26 December 2026)
 

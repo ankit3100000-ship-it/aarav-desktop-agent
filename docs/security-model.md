@@ -37,10 +37,11 @@
 - Closing the window stops speech and throws away a recording in progress.
 - Weather, news, scores and prices get a "you have no internet" note, so they are not invented.
 - Conversations live in RAM only and are never logged by AARAV.
-- The only secret is the owner's optional Google key. It is kept in the Windows Credential Manager, never in a file, log or
-  the project. Programs running as this Windows user can read it. It is sent only to Google, in a header.
-- With Google Search on, the full text of a fact question goes to Google, which may use it for its products and let
-  people read it. The rules that hold back personal talk match known words and can miss some.
+- The only secret is the owner's optional Tavily key. It is kept in the Windows Credential Manager, never in a file, log or
+  the project. Programs running as this Windows user can read it. It is sent only to Tavily, in a header.
+- With web search on, a fact question goes to Tavily in English, with the name from the answer before if it says "he"
+  or "it". Tavily may use it for its service and pass it to another search company. The rules that hold back personal
+  talk match known words and can miss some.
 - Possible self-harm language gets a fixed reply with helplines (112, Tele-MANAS 14416) from code;
   that message is not sent to the model.
 

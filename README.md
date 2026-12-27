@@ -37,11 +37,10 @@ source. Only the question's search words and a city name are sent; never voice, 
 anything from private chat. Right-click > "Look things up online" switches it off. The small model can still
 misread a source, above all "the most / the longest" questions: check what matters.
 
-**Google Search (optional):** right-click > "Google key..." takes your own free Gemini key from
-aistudio.google.com/apikey. Do not add billing to that Google project; then nothing can be charged. Facts are then
-answered from Google Search with links; Wikipedia takes over when Google does not answer. With a free key Google may use
-the questions to improve its products and people may read them. Only for users over 18, because of Google's terms.
-"Use Google Search" switches it off.
+**The whole web (optional):** right-click > "Web search key..." takes your own free Tavily key from app.tavily.com
+(1,000 searches a month, no card, 18+). Facts and prices are then searched on the whole web and the websites are shown as
+links; Wikipedia takes over when that does not work. Only the question goes out, but Tavily may use parts of it to improve
+its service and may pass it to another search company. "Search the whole web" switches it off.
 
 **Alarms and reminders (desktop app):** "kal subah 6 baje jaga dena", "10 minute baad paani yaad
 dilana", "roz subah 6 baje alarm lagao", "mere alarm dikhao", "sab alarm hata do". Stop with "band

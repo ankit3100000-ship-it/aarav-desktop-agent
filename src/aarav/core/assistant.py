@@ -154,8 +154,6 @@ class Assistant:
         if turn.summary:  # file names are not put in front of the model
             reply = turn.summary
         if turn.question and self.source:
-            if self.researcher.from_google:  # Google does not allow giving its answers to another model
-                reply = "(I answered this with Google Search.)"
             self._chat.record(turn.user_text, reply)
             return None
         correction = None if turn.fixed_reply else promise_correction(reply)

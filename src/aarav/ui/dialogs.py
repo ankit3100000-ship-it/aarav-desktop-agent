@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 
 from aarav.core.preferences import Preferences
 from aarav.memory.memory_manager import CATEGORIES, MemoryManager, MemoryRefused
-from aarav.tools.google_search import KEY
+from aarav.tools.web_search import KEY
 
 
 def confirm_and_save(parent: QWidget, memory: MemoryManager, text: str = "") -> bool:
@@ -44,21 +44,21 @@ def confirm_and_save(parent: QWidget, memory: MemoryManager, text: str = "") -> 
         return False
 
 
-class GoogleKeyDialog(QDialog):
+class WebKeyDialog(QDialog):
     """Asks for the key. key is the new one, or "" to delete the saved one."""
 
     def __init__(self, parent: QWidget, saved: bool) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Google key")
+        self.setWindowTitle("Web search key")
         self.setMinimumWidth(480)
         self.key = ""
         text = QLabel(
-            "Google Search ke liye apni free key yahan daaliye. Key yahan banti hai: "
-            '<a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a><br><br>'
-            "<b>Google mein card ya billing mat jodiye</b>, tabhi ye free rahega.<br>"
-            "Free key par Google aapke sawaal apne products sudharne mein istemaal kar sakta hai, aur log bhi "
-            "unhe padh sakte hain. Isliye niji baat sawaal mein mat likhiye. Aapki awaaz, yaadein, files aur "
-            "private chat kabhi nahi bheji jaati.<br><br>"
+            "Poora internet khojne ke liye apni free Tavily key yahan daaliye. Key yahan banti hai: "
+            '<a href="https://app.tavily.com">app.tavily.com</a><br><br>'
+            "<b>Card mat jodiye</b>, tabhi ye free rahega (mahine ke 1,000 sawaal).<br>"
+            "Aapka sawaal Tavily ko jaata hai. Wo uske kuch hisse apni service sudharne mein istemaal kar sakta hai "
+            "aur doosri search company ko bhej sakta hai. Isliye niji baat sawaal mein mat likhiye. Aapki awaaz, "
+            "yaadein, files aur private chat kabhi nahi bheji jaati.<br><br>"
             "Key sirf is laptop ke Windows Credential Manager mein rahegi."
         )
         text.setWordWrap(True)

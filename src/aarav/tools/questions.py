@@ -13,6 +13,7 @@ class Question:
     about: str = ""  # the place, or the topic of the news
     tomorrow: bool = False
     strict: bool = False  # who, when, where, how many: never answered from the model's memory
+    live: bool = False  # a price or a score of today
 
 
 def _word(words: str) -> re.Pattern:
@@ -90,7 +91,7 @@ def understand(text: str) -> Question | None:
     if _NEWS.search(plain):
         return Question("news", text, _rest(plain, _NEWS))
     if _LIVE.search(plain) and (_NOW.search(plain) or _STRICT.search(plain)):
-        return Question("news", text, _rest(plain))
+        return Question("news", text, _rest(plain), live=True)
     if _STRICT.search(plain):
         return Question("fact", text, strict=True) if len(plain.split()) >= 3 else None
     if _ASKS.search(plain) and len(plain.split()) >= 2:

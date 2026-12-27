@@ -33,7 +33,7 @@ _windows.CredFree.argtypes = [ctypes.c_void_p]
 
 
 class SecretStore:
-    def __init__(self, name: str = "AARAV Google key") -> None:
+    def __init__(self, name: str = "AARAV Tavily key") -> None:
         self._name = name
 
     def read(self) -> str:

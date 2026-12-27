@@ -4,17 +4,23 @@ import re
 import unicodedata
 from collections.abc import Iterator
 from dataclasses import replace
+from datetime import date
 
 from aarav.brain.ollama_client import OllamaClient
-from aarav.tools.google_search import GoogleAnswer, GoogleFailed, GoogleSearch
 from aarav.tools.lookup import Found, Lookup, LookupFailed, Pages, invented_numbers
 from aarav.tools.questions import Question
 from aarav.tools.sounds import alike, latin, tidy
+from aarav.tools.web_search import WebFailed, WebSearch
 
 _TRANSLATE = (
     "Translate the user's question from Hindi or Hinglish into one short, correct English question. If it is "
     "already English, repeat it. The user lives in India. Reply with the English question only. Do not answer it."
 )
+_NAME_IT = (
+    "Rewrite the question so that it can be understood alone: put the name of the person or thing from the earlier "
+    "question and answer in place of he, she, it, they, this or that. Change nothing else. Reply with the question only."
+)
+_HE_OR_IT = re.compile(r"\b(?:he|she|it|they|him|her|his|its|their|them|this|that|these|those)\b", re.IGNORECASE)
 _TITLE = (
     "Write the title of the English Wikipedia article about the thing the question asks about. Reply with the "
     "title only. Never answer the question: the title is not the answer. Reply NONE if the question is small "
@@ -62,6 +68,17 @@ _OFFICE = re.compile(
     r"governor|president|minister|\bceo\b|chair|captain|chief|director|judge|justice|mayor|king|queen|pope|coach",
     re.IGNORECASE,
 )
+_FRESH = re.compile(r"\b(?:last|latest|current|currently|recent|now|today|this|next|new|price|rate)\b", re.IGNORECASE)
+_DISAGREE = (
+    "The websites do not agree on that. Please look at the links in the chat window.",
+    "Is par websites alag-alag baat bata rahi hain. Chat window mein diye links dekh lijiye.",
+    "इस पर वेबसाइटें अलग-अलग बात बता रही हैं। चैट विंडो में दिए लिंक देख लीजिए।",
+)
+_MAYBE_OLD = (
+    "I found this, but it may not be from today, so please check the link. ",
+    "Ye mila hai, par ho sakta hai aaj ka na ho, isliye link dekh lijiye. ",
+    "ये मिला है, पर हो सकता है आज का न हो, इसलिए लिंक देख लीजिए। ",
+)
 _EMPTY = frozenset(
     "a an the of in on at to for by from with and or is are was were be been do does did has have had it its this that "
     "who whom whose what when where which why how many much tell me about please explain meaning mean current currently "
@@ -92,10 +109,11 @@ def _content(text: str) -> list[str]:
 
 
 class Researcher:
-    def __init__(self, client: OllamaClient, lookup: Lookup, google: GoogleSearch | None = None) -> None:
-        self.google = google
-        self.from_google: GoogleAnswer | None = None  # the last answer, if Google gave it
-        self.problem = ""  # why Google did not answer, for the window
+    def __init__(self, client: OllamaClient, lookup: Lookup, web: WebSearch | None = None) -> None:
+        self.web = web
+        self._last = ""  # the last web answer with its question in English, for the same reason
+        self.links: tuple[tuple[str, str], ...] = ()  # the websites behind the last answer
+        self.problem = ""  # why the web search did not answer, for the window
         self._client = client
         self._lookup = lookup
         self._before = ""  # the last fact question, for "aur wo kab bana tha?"
@@ -104,22 +122,23 @@ class Researcher:
         self.finished = True
 
     def reset(self) -> None:
-        self._before = self.source = self.problem = ""
-        self.from_google = None
+        self._before = self._last = self.source = self.problem = ""
+        self.links = ()
         self.asked_city = False
 
     def answer(self, question: Question, column: int) -> Iterator[str]:
         """Yield the answer. If self.finished is False then, the model must go on in its own words."""
         self.finished = True
         self.source = self.problem = ""
-        self.from_google = None
+        self.links = ()
         try:
             if question.kind == "weather":
                 yield self._weather(question, column)
+            elif question.live and self.web and self.web.ready:
+                english = self._one_line(self._ask(_TRANSLATE, question.text))
+                yield self._from_web(question, english, column) or self._news(question, column)
             elif question.kind == "news":
                 yield self._news(question, column)
-            elif self.google and self.google.ready and (text := self._from_google(question, column)):
-                yield text
             else:
                 yield from self._fact(question, column)
         except LookupFailed as exc:
@@ -128,22 +147,29 @@ class Researcher:
             else:
                 yield from self._from_memory(column)
 
-    def _from_google(self, question: Question, column: int) -> str:
-        """The answer in Google's own words, or "" when Wikipedia must do."""
-        asked = question.text
-        if self._before and _REFERS_BACK.search(asked):
-            asked = f"The question before was: {self._before}\nQuestion: {asked}"
+    def _from_web(self, question: Question, english: str, column: int) -> str:
+        """An answer from the whole web, or "" when Wikipedia must do."""
+        if self._last and _REFERS_BACK.search(question.text) and _HE_OR_IT.search(english):
+            english = self._line(_NAME_IT, f"{self._last}\nQuestion: {english}?")
+        asked = english
+        # Without the date it finds the last winner of three years ago. With it, it calls an old price today's.
+        if _FRESH.search(english) and not question.live:
+            asked += f" (today is {date.today():%d %B %Y})"
         try:
-            answer = self.google.ask(asked, column)
-        except GoogleFailed as exc:
+            answer = self.web.ask(asked)
+        except WebFailed as exc:
             self.problem = str(exc)
             if exc.stop:
-                self.google.on = False
+                self.web.on = False
             return ""
-        self.from_google = answer
-        self.source = "Google Search: " + ", ".join(name for name, _ in answer.links[:4])
-        self._before = question.text
-        return answer.text
+        self.links = answer.links
+        self.source = "Web: " + ", ".join(name for name, _ in answer.links[:4])
+        self._before = f"{question.text} (answer: {answer.text})" if answer.text else question.text
+        self._last = f"Earlier question: {english}?\nEarlier answer: {answer.text}"
+        if not answer.text:
+            return _DISAGREE[column]
+        text = self._in_hindi(answer.text) if column else answer.text
+        return _MAYBE_OLD[column] + text if question.live else text
 
     def _from_memory(self, column: int) -> Iterator[str]:
         self.finished = False
@@ -180,6 +206,9 @@ class Researcher:
                 self.finished = False  # ordinary talk
                 return
             title = ""  # the model is wrong: this can be looked up
+        if self.web and self.web.ready and (reply := self._from_web(question, english, column)):
+            yield reply
+            return
         words = _content(english)
         details = " ".join(words)
         # A title with a word that was not asked about is what the model believes to be the answer

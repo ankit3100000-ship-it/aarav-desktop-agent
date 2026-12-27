@@ -731,14 +731,14 @@ class FakeSecrets:
         self.saved = ""
 
 
-def with_google(window, status=200):
-    from test_google_search import NoWikipedia, google
+def with_web(window, status=200):
+    from test_web_search import Echo, NoWikipedia, web
 
     from aarav.mind.researcher import Researcher
 
-    search = google(status=status)
-    search.on = False
-    window._assistant.researcher = Researcher(window._assistant.client, NoWikipedia(), search)
+    search = web(status=status)
+    search.on = window._preferences.web_search = False
+    window._assistant.researcher = Researcher(Echo(), NoWikipedia(), search)
     window.secrets = FakeSecrets()
     return search
 
@@ -749,27 +749,27 @@ def texts(window):
     return [label.text() for label in window._scroll.widget().findChildren(QLabel)]
 
 
-def test_google_is_switched_on_only_after_the_key_worked(window):
-    search = with_google(window)
-    window._google_clicked()
+def test_web_search_is_switched_on_only_after_the_key_worked(window):
+    search = with_web(window)
+    window._web_clicked()
     wait(lambda: not window.busy)
-    assert search.on and window._preferences.google and window._google_on()
-    window._google_clicked()
-    assert not search.on and not window._preferences.google
+    assert search.on and window._preferences.web_search and window._web_on()
+    window._web_clicked()
+    assert not search.on and not window._preferences.web_search
 
 
-def test_a_refused_key_leaves_google_off(window):
-    search = with_google(window, status=403)
-    window._google_clicked()
+def test_a_refused_key_leaves_web_search_off(window):
+    search = with_web(window, status=403)
+    window._web_clicked()
     wait(lambda: not window.busy)
-    assert not search.on and not window._preferences.google
+    assert not search.on and not window._preferences.web_search
     assert any("did not accept the key" in text for text in texts(window))
 
 
 def test_a_new_key_is_stored_and_can_be_deleted(window, monkeypatch):
     from aarav.ui import desktop
 
-    search = with_google(window)
+    search = with_web(window)
     given = ["new-key-1234567890123456", ""]
 
     class Dialog:
@@ -779,33 +779,29 @@ def test_a_new_key_is_stored_and_can_be_deleted(window, monkeypatch):
         def exec(self):
             return True
 
-    monkeypatch.setattr(desktop, "GoogleKeyDialog", Dialog)
-    window._change_google_key()
+    monkeypatch.setattr(desktop, "WebKeyDialog", Dialog)
+    window._change_web_key()
     wait(lambda: not window.busy)
     assert window.secrets.saved == search.key == "new-key-1234567890123456" and search.on
-    window._change_google_key()
+    window._change_web_key()
     assert window.secrets.saved == search.key == "" and not search.on
 
 
-def test_a_google_answer_shows_its_websites_and_stays_out_of_the_chat_model(window):
-    search = with_google(window)
-    search.on = True
+def test_a_web_answer_shows_its_websites(window):
+    with_web(window).on = True
     window.send("Who has the most Test wickets?", spoken=False)
     wait(lambda: not window.busy)
     shown = texts(window)
     assert "Murali has 800 wickets." in shown
-    assert any('href="https://example.com/espn.in"' in text for text in shown)
-    assert "<div>chips</div>" in shown
-    turn = window._assistant.prepare("ok")
-    assert not any("800" in message["content"] for message in turn.messages)
+    assert any('href="https://www.espn.in/records"' in text for text in shown)
 
 
 def test_the_key_window_hides_the_key_and_refuses_nonsense(app):
     from PySide6.QtWidgets import QLineEdit
 
-    from aarav.ui.dialogs import GoogleKeyDialog
+    from aarav.ui.dialogs import WebKeyDialog
 
-    dialog = GoogleKeyDialog(None, saved=True)
+    dialog = WebKeyDialog(None, saved=True)
     assert dialog._field.echoMode() == QLineEdit.EchoMode.Password
     dialog._field.setText("hello")
     dialog._save()
@@ -818,7 +814,7 @@ def test_the_key_window_hides_the_key_and_refuses_nonsense(app):
 def test_the_microphone_rests_and_the_window_shows_while_the_key_is_typed(window, monkeypatch):
     from aarav.ui import desktop
 
-    with_google(window)
+    with_web(window)
     events = []
     monkeypatch.setattr(window, "_end_waiting", lambda: events.append("mic closed"))
     monkeypatch.setattr(window, "_listen_hands_free", lambda: events.append("mic may open"))
@@ -833,9 +829,9 @@ def test_the_microphone_rests_and_the_window_shows_while_the_key_is_typed(window
             assert "mic closed" in events and window._key_window_open and window.isVisible()
             return False
 
-    monkeypatch.setattr(desktop, "GoogleKeyDialog", Dialog)
+    monkeypatch.setattr(desktop, "WebKeyDialog", Dialog)
     window.hide()
-    window._change_google_key()
+    window._change_web_key()
     assert events[-1] == "mic may open"
     assert any("No key was saved" in text for text in texts(window))
 
@@ -846,7 +842,7 @@ def test_the_key_window_opens_while_he_is_busy(window, monkeypatch):
 
     from aarav.ui import desktop
 
-    search = with_google(window)
+    search = with_web(window)
     go_on = threading.Event()
 
     class Dialog:
@@ -858,10 +854,10 @@ def test_the_key_window_opens_while_he_is_busy(window, monkeypatch):
         def exec(self):
             return True
 
-    monkeypatch.setattr(desktop, "GoogleKeyDialog", Dialog)
+    monkeypatch.setattr(desktop, "WebKeyDialog", Dialog)
     window._start("Preparing voice...", lambda _: go_on.wait(5), lambda _: None)
     window._menu.aboutToShow.emit()
-    entry = next(item for item in window._menu.actions() if item.text() == "Google key...")
+    entry = next(item for item in window._menu.actions() if item.text() == "Web search key...")
     assert window.busy and entry.isEnabled()
     entry.trigger()
     assert window.secrets.saved == Dialog.key and not search.on

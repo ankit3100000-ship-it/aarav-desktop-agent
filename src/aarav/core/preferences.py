@@ -15,7 +15,7 @@ class Preferences:
     roaming: bool = True
     flirting: bool = True  # may be offered; starts only after a yes in the chat
     online: bool = True  # look questions up in Wikipedia, Google News and Open-Meteo
-    google: bool = False  # facts from Google Search, with the owner's own key
+    web_search: bool = True  # facts from the whole web, once the owner has given a key
     keep_in_tray: bool = True
     tray_explained: bool = False
 

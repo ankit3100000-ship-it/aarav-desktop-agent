@@ -9,7 +9,7 @@ _HINDI_ONLY = (
 )
 # Common Hinglish words that are not also ordinary English words.
 _HINGLISH = set(
-    "hai hain hoon hu ho tha thi kya kyu kyun kaise kaisa kaisi kab kahan kaun mujhe mera meri mere "
+    "hai hain hoon hu ho tha thi kya kyu kyun kaise kaisa kaisi kab kahan kaun kisne kiska kiske kiski kisko kitna kitne kitni mujhe mera meri mere "
     "tum tumhe tera teri aap aapka aapki apna apni nahi nahin nhi haan yaar bhai karo karna karta "
     "karti raha rahi rahe gaya gayi aaj kal abhi bahut thoda accha achha acha theek thik batao bata "
     "koi sunao batayein samjhao samajh chahiye chahta chahti matlab lekin aur wala wali kuch sab ko ki ka ke se".split()
