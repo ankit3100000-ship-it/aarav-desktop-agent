@@ -408,8 +408,12 @@ class MainWindow(QMainWindow):
     def _change_google_key(self) -> None:
         if not (google := self._google()):
             return
+        self.show_window()  # or the key window and the result of the check could stay unseen
+        self._end_waiting()  # no listening while the key is typed
         dialog = GoogleKeyDialog(self, bool(google.key))
         if not dialog.exec():
+            self._note("No key was saved. Google Search stays as it was.")
+            self._listen_hands_free()
             return
         try:
             if dialog.key:
@@ -418,6 +422,7 @@ class MainWindow(QMainWindow):
                 self.secrets.delete()
         except OSError as exc:
             self._problem(str(exc))
+            self._listen_hands_free()
             return
         google.key = dialog.key
         if dialog.key:
@@ -425,6 +430,7 @@ class MainWindow(QMainWindow):
         else:
             self._set_google(False)
             self._note("The Google key is deleted from this laptop.")
+            self._listen_hands_free()
 
     def _check_google(self) -> None:
         """One harmless question shows whether the key works, before it is switched on."""

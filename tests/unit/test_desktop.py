@@ -813,3 +813,28 @@ def test_the_key_window_hides_the_key_and_refuses_nonsense(app):
     dialog._field.setText("  new-key-1234567890123456 ")
     dialog._save()
     assert dialog.key == "new-key-1234567890123456" and dialog.result()
+
+
+def test_the_microphone_rests_and_the_window_shows_while_the_key_is_typed(window, monkeypatch):
+    from aarav.ui import desktop
+
+    with_google(window)
+    events = []
+    monkeypatch.setattr(window, "_end_waiting", lambda: events.append("mic closed"))
+    monkeypatch.setattr(window, "_listen_hands_free", lambda: events.append("mic may open"))
+
+    class Dialog:
+        key = ""
+
+        def __init__(self, *_):
+            pass
+
+        def exec(self):
+            assert events[-1] == "mic closed" and window.isVisible()
+            return False
+
+    monkeypatch.setattr(desktop, "GoogleKeyDialog", Dialog)
+    window.hide()
+    window._change_google_key()
+    assert events[-1] == "mic may open"
+    assert any("No key was saved" in text for text in texts(window))
