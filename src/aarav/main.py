@@ -7,6 +7,7 @@ from aarav.brain.ollama_client import BrainError, OllamaClient
 from aarav.core.assistant import Assistant
 from aarav.core.config import ConfigError, load_settings
 from aarav.core.conversation import Conversation
+from aarav.core.ending import leave
 from aarav.core.personality import SYSTEM_PROMPT
 from aarav.core.session import ChatSession
 from aarav.memory.database import MemoryDatabase
@@ -14,7 +15,11 @@ from aarav.memory.memory_manager import MemoryManager
 from aarav.tools.desktop_tools import DesktopTools
 
 
-def main() -> int:
+def main() -> None:
+    leave(run())
+
+
+def run() -> int:
     # Windows may default to an old code page that cannot show Hindi.
     for stream in (sys.stdin, sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -54,4 +59,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

@@ -190,3 +190,9 @@ A module's folder is created only when its phase begins.
   `SpeechDetector` now treats anything below 15 percent of the speaker as quiet, and for a minute after a
   sentence it ignores such voices alone.
 - Louder recordings or added faint noise did not reliably help, so the sound is not changed.
+
+## Ending the program
+
+- After Whisper has used the graphics card, Python's normal clean-up crashes inside `ctranslate2` (reproduced on
+  27 December 2026). Windows then kept the dying program for up to half a minute and a new start did nothing. So both programs
+  close everything and then end with `os._exit` (`core/ending.py`).

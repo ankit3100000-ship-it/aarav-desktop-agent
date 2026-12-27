@@ -830,7 +830,7 @@ def test_the_microphone_rests_and_the_window_shows_while_the_key_is_typed(window
             pass
 
         def exec(self):
-            assert events[-1] == "mic closed" and window.isVisible()
+            assert "mic closed" in events and window._key_window_open and window.isVisible()
             return False
 
     monkeypatch.setattr(desktop, "GoogleKeyDialog", Dialog)
@@ -838,3 +838,49 @@ def test_the_microphone_rests_and_the_window_shows_while_the_key_is_typed(window
     window._change_google_key()
     assert events[-1] == "mic may open"
     assert any("No key was saved" in text for text in texts(window))
+
+
+def test_the_key_window_opens_while_he_is_busy(window, monkeypatch):
+    """With hands-free on he is busy most of the time, and the menu entry was grey then."""
+    import threading
+
+    from aarav.ui import desktop
+
+    search = with_google(window)
+    go_on = threading.Event()
+
+    class Dialog:
+        key = "new-key-1234567890123456"
+
+        def __init__(self, *_):
+            pass
+
+        def exec(self):
+            return True
+
+    monkeypatch.setattr(desktop, "GoogleKeyDialog", Dialog)
+    window._start("Preparing voice...", lambda _: go_on.wait(5), lambda _: None)
+    window._menu.aboutToShow.emit()
+    entry = next(item for item in window._menu.actions() if item.text() == "Google key...")
+    assert window.busy and entry.isEnabled()
+    entry.trigger()
+    assert window.secrets.saved == Dialog.key and not search.on
+    go_on.set()
+    wait(lambda: search.on)
+
+
+def test_the_microphone_stays_closed_when_work_ends_behind_the_key_window(window):
+    window._preferences.hands_free = True
+    window._key_window_open = True
+    window._listen_hands_free()
+    assert window._worker is None
+    window._preferences.hands_free = False
+
+
+def test_the_program_ends_at_once(monkeypatch):
+    from aarav.core import ending
+
+    codes = []
+    monkeypatch.setattr(ending.os, "_exit", codes.append)
+    ending.leave(1)
+    assert codes == [1]

@@ -34,6 +34,7 @@ from aarav.brain.ollama_client import OllamaClient, start_ollama
 from aarav.core.assistant import Assistant, Turn
 from aarav.core.config import Settings, load_settings
 from aarav.core.conversation import Conversation
+from aarav.core.ending import leave
 from aarav.core.personality import SYSTEM_PROMPT
 from aarav.core.preferences import Preferences
 from aarav.mind.researcher import Researcher
@@ -103,6 +104,7 @@ class MainWindow(QMainWindow):
         self._recording = False
         self._waiting = False
         self._discard_recording = False
+        self._key_window_open = False
         self._quitting = False
         self._build_tray()
         self._build()
@@ -259,9 +261,8 @@ class MainWindow(QMainWindow):
         online = add("Look things up online", self._online_clicked, True)
         google = add("Use Google Search", self._google_clicked, True)
         menu.addSeparator()
+        add("Google key...", self._change_google_key)
         when_free = [
-            google,
-            add("Google key...", self._change_google_key),
             add("Memory", self._open_memory),
             add("Settings", self._open_settings),
             add("Change 3D character...", self._choose_character),
@@ -408,10 +409,16 @@ class MainWindow(QMainWindow):
     def _change_google_key(self) -> None:
         if not (google := self._google()):
             return
+        if self._key_window_open:
+            return
+        self._key_window_open = True  # no listening while the key is typed
+        self._end_waiting()
+        self.stop()
         self.show_window()  # or the key window and the result of the check could stay unseen
-        self._end_waiting()  # no listening while the key is typed
         dialog = GoogleKeyDialog(self, bool(google.key))
-        if not dialog.exec():
+        saved = dialog.exec()
+        self._key_window_open = False
+        if not saved:
             self._note("No key was saved. Google Search stays as it was.")
             self._listen_hands_free()
             return
@@ -434,6 +441,9 @@ class MainWindow(QMainWindow):
 
     def _check_google(self) -> None:
         """One harmless question shows whether the key works, before it is switched on."""
+        if self.busy:  # he may still be thinking, or loading his voice
+            QTimer.singleShot(100, self._check_google)
+            return
 
         def works(_: object) -> None:
             self._set_google(True)
@@ -852,7 +862,7 @@ class MainWindow(QMainWindow):
 
     def _listen_hands_free(self) -> None:
         """Open the microphone if hands-free is on and AARAV is doing nothing else."""
-        if not self._preferences.hands_free or self._worker or self._quitting:
+        if not self._preferences.hands_free or self._worker or self._quitting or self._key_window_open:
             return
         if not self.present:  # never listen while hidden in the tray
             return
@@ -1146,7 +1156,11 @@ def listen_for_second_start(name: str, show: Callable[[], None]) -> QLocalServer
     return server
 
 
-def main() -> int:
+def main() -> None:
+    leave(run())
+
+
+def run() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("AARAV")
     app.setQuitOnLastWindowClosed(False)
@@ -1195,4 +1209,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
