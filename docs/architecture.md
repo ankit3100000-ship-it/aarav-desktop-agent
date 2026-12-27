@@ -42,7 +42,7 @@ ui/desktop.py                 window and tray version
   Hindi voice cannot pronounce English clearly. In voice mode Hinglish is answered in Devanagari.
 - Spoken Hindi detected as Urdu is transcribed again as Hindi.
 
-**Licences:** Piper is GPL-3.0 and the Pratham voice is non-commercial (CC BY-NC-SA). Personal use
+**Licences:** AARAV is GPL-3.0-or-later, which fits Piper. Piper is GPL-3.0 and the Pratham voice is non-commercial (CC BY-NC-SA). Personal use
 is fine. Replace the voice, and review Piper, before selling or distributing AARAV.
 
 ## Desktop window

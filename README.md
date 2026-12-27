@@ -1,20 +1,64 @@
 # AARAV
 
-Your AI. Your Computer. Your Control. A local-first personal AI companion for Windows 11.
+<img src="src/aarav/ui/assets/aarav.webp" alt="AARAV, an illustrated man with glasses, sitting behind a laptop" width="300" align="right">
 
-**Status:** Phases 1 to 4 are built: local chat with `gemma3:4b`, approved memory, push-to-talk
-voice, and a desktop window with tray icon. He can also open approved apps and find files (first part
-of Phase 5).
+**Your AI. Your Computer. Your Control.**
 
-## Run
-Needs [Ollama](https://ollama.com) and [uv](https://docs.astral.sh/uv/).
+AARAV is a personal AI companion for Windows 11. He walks on your desktop as a 3D character, listens, and talks
+back in Hindi, Hinglish or English. The AI model, the hearing and the voice run on your own laptop, with no paid services.
+
+*AARAV aapke laptop par rehne wala AI saathi hai. Boliye, wo sunta hai, jawab deta hai aur kaam karta hai.*
+
+**Status:** a personal learning project that works on the author's laptop. It has not been tested on other computers.
+
+<br clear="right">
+
+## What AARAV can do
+
+| | Say or type | What he does |
+|---|---|---|
+| 💬 **Talks** | anything, with Hands-free on | Listens and replies aloud, without a button |
+| 🌐 **Answers questions** | "Taj Mahal kisne banwaya tha?" | Looks in Wikipedia and shows the source |
+| 🔎 **Searches the web** | "Internet par search karo Virat Kohli" | Searches the whole web and shows links (needs your own free key) |
+| 📰 **News and weather** | "Aaj ki khabar sunao", "Kal Delhi ka mausam kaisa rahega" | Reads headlines and the forecast |
+| 📂 **Opens apps and files** | "Chrome kholo", "Mera resume kholo" | Opens apps from the Start menu; finds and opens documents, pictures, music and videos |
+| ⏰ **Alarms and reminders** | "Kal subah 6 baje jaga dena" | Rings while he is running and the laptop is awake |
+| 🔊 **Sound, screen, music** | "Awaaz kam karo", "Brightness badhao", "Agla gaana" | Changes volume, brightness and the song |
+| 🧠 **Remembers** | "Yaad rakhna ki mujhe chai pasand hai" | Saves it only after you say yes; you can see, change and delete it |
+| 🤝 **Listens when you are low** | "Main bahut dukhi hoon" | Listens first, then offers one small exercise |
+| 🎭 **Has fun** | "Shayari sunao", "Dance karo" | Recites a couplet, or dances for 24 seconds |
+| 👋 **Greets you** | "Start with Windows" in his menu | Starts with the laptop and greets by the time of day |
+
+Light flirting is part of him too. It is for adults, ends with "band karo", and can be switched off in the menu.
+
+**What he does not do:** he never deletes, moves or sends files, writes messages, spends money or runs commands. He sees
+file names, not what is inside. He is not a therapist or a doctor, and a small AI model can be wrong, so check what matters.
+
+## Privacy
+- Chat, voice and memories stay on your computer. Recordings are not saved.
+- Only when he looks something up do the question's words or a city name go out, to Wikipedia, Google News, Open-Meteo, or Tavily if you add a key.
+  "Look things up online" in the menu switches this off.
+- Hands-free is off until you switch it on, and a red sign shows when the microphone is open.
+
+More in [the security model](docs/security-model.md).
+
+## Install
+You need Windows 11, about 8 GB of free disk space, [Git](https://git-scm.com), [Ollama](https://ollama.com) and
+[uv](https://docs.astral.sh/uv/). It was built on a laptop with 16 GB RAM and an NVIDIA RTX 2050 (4 GB).
 
 ```powershell
+git clone https://github.com/ankit3100000-ship-it/aarav-desktop-agent.git
+cd aarav-desktop-agent
 ollama pull gemma3:4b
 uv sync
 uv run python scripts/download_voice_models.py
 uv run aarav-app
 ```
+
+The model is about 3.4 GB and the speech files about 2.2 GB, downloaded once. Without a 3D character of your own he appears as a
+picture in a window; see "3D character" below.
+
+## Details
 
 `uv run aarav` starts the older terminal version.
 
@@ -83,3 +127,16 @@ Change the model in `config/default-settings.yaml`.
 `uv run python scripts/my_voice_check.py` listens to you reading 12 sentences (no key needed) and shows what AARAV heard. The
 recordings stay in `~/.aarav/voice-check`; add `--delete` to remove them.
 Before changing the model, run `uv run python scripts/honesty_check.py <model>`.
+
+## License
+Copyright (C) 2026 Ankit Chaudhary
+
+AARAV's code is free software under the [GNU General Public License, version 3](LICENSE) or, at your option, any later
+version. You may use, change and share it, also for money. If you share it or a changed version, keep the copyright
+notice and give others the source code under the same licence. It comes without any warranty.
+
+Not covered by this licence:
+- **The character picture and the icon** (`src/aarav/ui/assets/aarav.webp`, `assets/aarav.ico`): please use your own
+  picture in your version.
+- **What you download separately:** Gemma has Google's own terms, and the Hindi voice "Pratham" is for
+  non-commercial use only (CC BY-NC-SA). The Whisper models, Ollama and the Python packages have their own licences.
